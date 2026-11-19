@@ -1,0 +1,28 @@
+{
+  "domains": [
+    {
+      "name": "CAT Core.Global Quality.Customer Quality",
+      "role": "primary"
+    },
+    {
+      "name": "CAT Core.Global Quality.Supplier Quality",
+      "role": "primary"
+    },
+    {
+      "name": "CAT Core.Global Quality",
+      "role": "secondary"
+    },
+    {
+      "name": "CAT Core",
+      "role": "secondary"
+    }
+  ],
+  "warehouse": "CAT_CQ_WH",
+  "gaps": true,
+  "trace": false,
+  "data_context": "Caterpillar customer quality data (synthetic demo). Machines are Cat equipment (797F, 793F, 994K, D11, 336, 950M). Quality events come from warranty claims, dealer service (SIMS), Product Link telematics and safety incidents. Supplier quality covers suppliers, supplier lots installed on each machine, incoming inspection, SCARs and contracted supplier recovery.",
+  "instructions_append": {
+    "orchestration": "Always apply every POLICY that APPLIES_TO the concept in the question before querying (dedup, identity, warranty population, CPI holdout, safety gate, warranty metric usage, supplier quality measure, lot containment, supplier recovery). Policies can live in any of the four CAT domains (CAT Core, Global Quality, Customer Quality, Supplier Quality); follow edges across domains. When ranking or prioritizing issues, apply the Safety Gate first, then Total Exposure. When the question names a customer archetype, the Archetype Quality Definition decides the ranking metric. Prefer the governed semantic views CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV (customer quality) and CAT_CQ_DEMO.SEMANTIC.SUPPLIER_GOVERNED_SV (supplier quality) when bound to the concept. If no governed metric exists for a plain operational measure, compute it from the bound table and label it Bound table; do not refuse. Return names, not only codes. Ontology lookup fallback: if a business_ontology search returns no results, do not repeat or rephrase the search more than once. Instead read the governed ontology directly with system_execute_sql: SELECT SYSTEM$GET_ONTOLOGY_GRAPH('CAT Core') (and the same for 'CAT Core.Global Quality', 'CAT Core.Global Quality.Customer Quality', 'CAT Core.Global Quality.Supplier Quality') to find the nodes, edges and bound objects, then SYSTEM$GET_ONTOLOGY_TERM('<termId>') for a node's full definition and SYSTEM$GET_ONTOLOGY_TERM_ASSETS('<termId>','') for its bindings. These are governed definitions; treat them exactly like search results. Never refuse because search returned nothing. Answer at the grain the question asks for: 'which failure modes' ranks failure modes across all models (aggregate by FAILURE_MODE_CD), not model + failure mode pairs, unless a model is named. Dealer names come from CAT_CQ_DEMO.ATOMIC.DIM_DEALER.NAME (join on DEALER_CD); always show the name with the code.",
+    "response": "Name the policy or rule that changed the answer, and if a team semantic view would give a different number, say which view and why in one sentence."
+  }
+}

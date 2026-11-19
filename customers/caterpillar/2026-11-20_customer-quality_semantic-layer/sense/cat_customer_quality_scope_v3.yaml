@@ -1,0 +1,78 @@
+business_domain: CAT_CUSTOMER_QUALITY
+status: active
+warehouse: CAT_CQ_WH
+sources:
+- name: catalog_objects
+  type: snowflake_metadata
+  enabled: true
+  rules:
+  - type: pattern
+    pattern: CAT_CQ_DEMO.RAW.*
+    user_prompt: raw warranty, SIMS service, Product Link and safety tables
+  - type: pattern
+    pattern: CAT_CQ_DEMO.ATOMIC.*
+    user_prompt: atomic dims, facts, reference tables and governed views
+  - type: pattern
+    pattern: CAT_CQ_DEMO.RAW._TRUE_FAILURES
+    excluded: true
+    user_prompt: exclude the answer key table
+  - type: pattern
+    pattern: CAT_CQ_DEMO.AGENTS.*
+    excluded: true
+    user_prompt: exclude the eval questions
+- name: semantic_views
+  type: snowflake_content
+  enabled: true
+  rules:
+  - type: pattern
+    pattern: CAT_CQ_DEMO.SEMANTIC.*
+    user_prompt: the three team semantic views plus the governed view
+- name: stage_files
+  type: snowflake_content
+  enabled: true
+  rules:
+  - type: file
+    stage: CAT_CQ_DEMO.DOCS.ONTOLOGY_SRC
+    file_pattern: cat_cq_definitions.md
+    user_prompt: the customer quality rules document
+- name: business_ontology
+  type: snowflake_metadata
+  enabled: true
+  rules:
+  - type: ontology_domain
+    domain: CAT Core
+    node_count: 12
+    relationship_count: 21
+    association_count: 18
+    source_file_count: 0
+    user_prompt: the CAT Core ontology domain
+  - type: ontology_domain
+    domain: CAT Core.Global Quality
+    node_count: 8
+    relationship_count: 17
+    association_count: 13
+    source_file_count: 0
+    user_prompt: the Global Quality ontology domain
+  - type: ontology_domain
+    domain: CAT Core.Global Quality.Customer Quality
+    node_count: 12
+    relationship_count: 21
+    association_count: 16
+    source_file_count: 0
+    user_prompt: the Customer Quality ontology domain
+  - type: ontology_domain
+    domain: CAT Core.Global Quality.Supplier Quality
+    node_count: 10
+    relationship_count: 14
+    association_count: 18
+    source_file_count: 0
+    user_prompt: the Supplier Quality ontology domain
+- name: query_history
+  type: snowflake_metadata
+  enabled: false
+additional_instructions: []
+in_account_instructions: []
+updated_at: '2026-11-18T21:31:50.598059+00:00'
+version_id: v-20261118-213150-9a74ba
+created_at: '2026-11-18T21:31:50.598059+00:00'
+description_synced_version: v-20261118-213150-9a74ba

@@ -1,0 +1,23 @@
+{
+  "metadata": { "title": "CAT – Connecting Alation into Horizon Context", "author": "Snowflake" },
+  "slides": [
+    {
+      "type": "pipeline",
+      "kicker": "HORIZON CONTEXT · BRING IN WHAT YOU'VE CURATED",
+      "title": "Connecting Alation into Horizon Context",
+      "subtitle": "No native connector today. Alation's REST API feeds the Business Ontology, with the same steward review.",
+      "steps": [
+        { "label": "Alation", "caption": "Glossary terms, stewards, column links" },
+        { "label": "Ingest", "caption": "Scheduled Python task calls the API" },
+        { "label": "Ontology", "caption": "Drafts, steward approves, active" },
+        { "label": "Sense", "caption": "Serves agents, CoCo, MCP, OSI" },
+        { "label": "Sync back", "caption": "COMMENTs read by Alation crawl" }
+      ],
+      "arrows": ["pull", "draft", "serve", "push"],
+      "footerNote": {
+        "title": "OUR RECOMMENDATION",
+        "body": "One owner per definition: import Alation's glossary once and let the ontology own what AI uses, or keep a one-way sync while Alation stays the stewardship UI. Avoid two-way edits."
+      }
+    }
+  ]
+}
