@@ -1,6 +1,6 @@
 # Standard demo: semantic layer -> Business Ontology -> Cortex Sense
 # Baseline company: ACME Manufacturing (industrial compressors, generators and pumps).
-# Customer versions copy this file into customers/<customer>/<date>_<topic>_semantic-layer/demo.yaml,
+# Customer versions live in the customer-demos repo: customers/<customer>/<date>_<topic>_semantic-layer/demo.yaml,
 # set derived_from: standard/semantic-layer, and override only what changes.
 
 demo: semantic-layer

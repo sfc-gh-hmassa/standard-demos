@@ -10,7 +10,7 @@
 
 ## Output
 
-A new folder: `customers/<customer>/<YYYY-MM-DD>_<call-topic>_<demo>/` containing
+A new folder in the `customer-demos` repo: `customers/<customer>/<YYYY-MM-DD>_<call-topic>_<demo>/` containing
 
 - `demo.yaml`: `derived_from` points at the standard; everything customer-specific is here.
 - The rendered SQL, ontology build, Sense scope, agent specs and eval questions.

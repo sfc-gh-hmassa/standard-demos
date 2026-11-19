@@ -1,7 +1,7 @@
-# How we built the CAT Customer Quality demo (Nov 2026)
+# How we built the semantic layer demo (CAT first, then the ACME standard, Nov 2026)
 
-The narrative behind `customers/caterpillar/2026-11-20_customer-quality_semantic-layer` and the standard it
-became. Written for whoever (human or snowbot) builds the next customer version.
+The narrative behind the CAT version (`customer-demos` repo:
+`customers/caterpillar/2026-11-20_customer-quality_semantic-layer`) and the standard it became. Written for whoever (human or snowbot) builds the next customer version.
 
 ## Goal
 A session for CAT Customer Quality on 2026-11-20: show semantics → Business Ontology → Cortex Sense on data shaped

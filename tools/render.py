@@ -4,8 +4,9 @@
 Usage:
   python3 tools/render.py <demo-dir> [--out <dir>]
 
-Reads <demo-dir>/demo.yaml. If it has `derived_from: standard/<demo>`, the standard's templates are
-used and the customer's own templates/ (if any) override files with the same path. Every file under
+Reads <demo-dir>/demo.yaml. <demo-dir> can be in this repo or in the customer-demos repo. If it has
+`derived_from: standard/<demo>`, that path is resolved in this repo (the one these tools live in) and the standard's
+templates are used and the customer's own templates/ (if any) override files with the same path. Every file under
 templates/ is rendered to <out> (default <demo-dir>/build/) with the `.j2` suffix dropped.
 Values from the standard demo.yaml are the defaults; the customer demo.yaml overrides them (deep merge).
 """

@@ -1,14 +1,14 @@
 # standard-demos
 
-Reusable Snowflake demos, the customer-specific versions built from them, and the tools and skills to build more.
+Reusable Snowflake demos and the tools and skills to build them. Customer-specific versions live in a separate
+private repo, **`customer-demos`**, checked out next to this one.
 
 ```
 standard-demos/
 ├── standard/<demo>/                                    generic, reusable version of a demo (templates + demo.yaml)
-├── customers/<customer>/<YYYY-MM-DD>_<call>_<demo>/    a version delivered to one customer
 ├── tools/                                              render, deploy, ontology build/export, eval, teardown
 ├── skills/                                             Cortex Code skills for building demos (and the future snowbot)
-├── docs/                                               how the demos were built
+├── docs/HOW_WE_BUILT.md                                how the first demo was built and generalized
 └── automator/                                          spec for the snowbot that creates customer versions
 ```
 
@@ -16,16 +16,17 @@ standard-demos/
 
 - A **standard demo** is a set of Jinja templates plus a `demo.yaml` with every customer-specific value. It uses
   a neutral company (ACME Manufacturing) and deploys into its own database.
-- A **customer version** is a folder under `customers/` whose `demo.yaml` says `derived_from: standard/<demo>` and
-  overrides only what changes. Templates placed in the customer folder replace the standard's file with the same
-  path. `tools/render.py` deep-merges the two.
-- The folder name records the customer, the date of the call, the call topic and the standard demo it came from.
+- A **customer version** lives in the `customer-demos` repo at `customers/<customer>/<YYYY-MM-DD>_<call>_<demo>/`.
+  Its `demo.yaml` says `derived_from: standard/<demo>` (resolved in this repo) and overrides only what changes;
+  templates in the customer folder replace the standard's file with the same path. Run this repo's tools on it:
+  `python3 ~/standard-demos/tools/deploy.py ~/customer-demos/customers/<customer>/<folder>`.
+- Keep the two repos as siblings (`~/standard-demos`, `~/customer-demos`).
 
 ## Demos
 
 | Demo | Standard | Customer versions |
 |---|---|---|
-| Semantic layer → Business Ontology → Cortex Sense | `standard/semantic-layer` (ACME, deployed) | `customers/caterpillar/2026-11-20_customer-quality_semantic-layer` (built before the standard) |
+| Semantic layer → Business Ontology → Cortex Sense | `standard/semantic-layer` (ACME, deployed) | in `customer-demos`: `customers/caterpillar/2026-11-20_customer-quality_semantic-layer` (built before the standard) |
 
 ## Tools (python3 + the `snow` CLI; uses a named snow connection, never credentials)
 
@@ -43,7 +44,7 @@ standard-demos/
 | Skill | Use |
 |---|---|
 | `skills/semantic-layer-demo` | Deploy, verify, present and tear down the semantic layer demo |
-| `skills/demo-customizer` | Turn a standard demo into a customer version (the snowbot's entry point) |
+| `skills/demo-customizer` | Turn a standard demo into a customer version in `customer-demos` (the snowbot's entry point) |
 
 Install for Cortex Code by copying or linking a skill folder into `~/.snowflake/cortex/skills/`.
 

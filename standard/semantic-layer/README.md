@@ -2,7 +2,7 @@
 
 **Status: built and deployed** as ACME Manufacturing in haleyconnect (`ACME_MFG_DEMO`, warehouse `ACME_MFG_WH`,
 ACCOUNTADMIN). Generalized from the Caterpillar version
-(`customers/caterpillar/2026-11-20_customer-quality_semantic-layer`).
+(`customer-demos` repo: `customers/caterpillar/2026-11-20_customer-quality_semantic-layer`).
 
 ## The story
 1. **Where you are**: four certified team semantic views (warranty, dealer service, telematics, supplier) each give a

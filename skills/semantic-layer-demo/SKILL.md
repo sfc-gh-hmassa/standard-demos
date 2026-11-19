@@ -5,7 +5,9 @@ description: Build, deploy, verify and present the standard "semantic layer → 
 
 # Semantic layer demo
 
-Repo: `standard-demos`. Standard: `standard/semantic-layer/`. Customer versions: `customers/<customer>/<date>_<topic>_semantic-layer/`.
+Repos (siblings): `standard-demos` (this skill, tools, `standard/semantic-layer/`) and `customer-demos` (private;
+customer versions at `customers/<customer>/<date>_<topic>_semantic-layer/`). Always run the tools from
+`standard-demos/tools/`, passing the demo folder from either repo.
 To create a new customer version, use the **demo-customizer** skill first; this skill deploys and verifies it.
 
 ## The story (don't change the shape)
