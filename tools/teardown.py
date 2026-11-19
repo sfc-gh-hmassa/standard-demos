@@ -39,18 +39,28 @@ def main():
     if not a.yes and input("Type the database name to confirm: ").strip() != db:
         sys.exit("aborted")
 
-    for ag in cfg["agents"].values():
+    db_exists = any(run_sql(f"SHOW DATABASES LIKE {q(db)}", conn))   # re-runnable after a partial teardown
+    for ag in cfg["agents"].values() if db_exists else []:
         run_sql(f"DROP AGENT IF EXISTS {db}.AGENTS.{ag}", conn)
     try:
+        if not db_exists:
+            raise RuntimeError("database already dropped")
         body = json.dumps({"action": "delete-context", "parameters": {"name": cfg["sense"]["context"], "database_name": db, "schema_name": "CORTEX_SENSE"}})
         print("sense:", json.dumps(system_json(f"SELECT SYSTEM$CORTEX_AGENT_CORTEX_CONTEXT_BUILDER({dollar(body)})", conn))[:200])
     except Exception as e:
         print("sense: skipped (", str(e)[-120:].replace("\n", " "), ")")
+    # Terms with relationships can't be deleted, and edges cross domains: clear every domain's links and
+    # relationships first, then terms, then drop the domains child-first.
+    for d in domains:
+        f = q(json.dumps({"domainFilter": d}))
+        for fn in ("DELETE_ALL_GLOSSARY_ASSOCIATIONS", "DELETE_ALL_GLOSSARY_RELATIONSHIPS"):
+            r = system_json(f"SELECT SYSTEM${fn}({f})", conn)
+            print(f"{fn.split('_')[-1].lower()} in {d}: deleted={r.get('deleted')} failed={r.get('failed')}")
     for d in domains:
         r = system_json(f"SELECT SYSTEM$DELETE_ALL_GLOSSARY_TERMS({q(json.dumps({'domainFilter': d}))})", conn)
-        print(f"terms in {d}:", json.dumps(r)[:160])
+        print(f"terms in {d}: deleted={r.get('deleted')} failed={r.get('failed')}")
         r = system_json(f"SELECT SYSTEM$DELETE_GLOSSARY_DOMAIN({q(d)})", conn)
-        print(f"domain {d}:", json.dumps(r)[:160])
+        print(f"domain {d}:", "dropped" if not r.get("error") else r.get("errorMessage"))
     if not a.keep_db:
         run_sql(f"DROP DATABASE IF EXISTS {db}; DROP WAREHOUSE IF EXISTS {wh};", conn)
         print("dropped", db, wh)

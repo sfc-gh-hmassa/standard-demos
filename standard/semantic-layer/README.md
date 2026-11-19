@@ -14,6 +14,11 @@ ACCOUNTADMIN). Generalized from the Caterpillar version
 3. **Serve**: Cortex Sense context `ACME_PRODUCT_QUALITY` over the data, rules doc and ontology (query history off).
 4. **Prove**: before / after / Sense-only agents on 26 questions with SQL ground truth. See `eval/SCORECARD.md`.
 
+## Verified (2026-11-19)
+Teardown then a full rebuild from an empty account: `deploy.py` ran in 2m52s (Sense build ~5 min more). Eval after
+rebuild, 2 runs: before 2/15 rule, 10/11 control; after 14-15/15 rule; Sense-only 13-15/15 rule.
+CAT's ontology was untouched (`ontology_build.py --dry-run` against it: 0 to create).
+
 ## Files
 | Path | What |
 |---|---|

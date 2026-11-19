@@ -24,8 +24,10 @@
 - Links: tables `refType: TABLE`, **views `refType: VIEW`** (TABLE fails "Not a table"), columns `refType: COLUMN` with
   the three-part table fqn + `dimensionName`, semantic-view members `refType: SEMANTIC_VIEW` + `entityQualifier` +
   `subObjectType` + `subObjectName`.
-- `DELETE_GLOSSARY_DOMAIN` only drops an empty domain: delete terms first (`DELETE_ALL_GLOSSARY_TERMS` with a
-  `domainFilter`), children before parents.
+- `DELETE_GLOSSARY_DOMAIN` only drops an empty domain, and a term with relationships can't be deleted. Order:
+  `DELETE_ALL_GLOSSARY_ASSOCIATIONS` and `DELETE_ALL_GLOSSARY_RELATIONSHIPS` with `{"domainFilter": ...}` for **every**
+  domain (edges cross domains), then `DELETE_ALL_GLOSSARY_TERMS` per domain, then drop domains child-first
+  (`tools/teardown.py` does this).
 - Domains are visible to the role that owns them. If the presenter must not see other teams' domains, create
   them as a dedicated role and present as a user with **secondary roles off**.
 - Ontology search (`snowscope_search`) can return nothing for newly created domains for hours. Give the after
