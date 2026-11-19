@@ -1,0 +1,148 @@
+# Standard demo: semantic layer -> Business Ontology -> Cortex Sense
+# Baseline company: ACME Manufacturing (industrial compressors, generators and pumps).
+# Customer versions copy this file into customers/<customer>/<date>_<topic>_semantic-layer/demo.yaml,
+# set derived_from: standard/semantic-layer, and override only what changes.
+
+demo: semantic-layer
+status: standard
+
+company:
+  name: ACME Manufacturing
+  short: ACME
+  products_noun: units            # what the customer calls a machine / asset
+  domain_topic: product quality   # used in descriptions
+
+snowflake:
+  connection: haleyconnect_pat    # snow CLI connection used for every step (its default role must be `role`)
+  database: ACME_MFG_DEMO
+  warehouse: ACME_MFG_WH
+  warehouse_size: XSMALL
+  role: ACCOUNTADMIN              # the standard runs as ACCOUNTADMIN. Customer versions that need an
+                                  # isolated presenter view set a dedicated role (see the CAT version).
+
+sense:                            # customer versions must override context, tool_name and description
+  context: ACME_PRODUCT_QUALITY
+  tool_name: acme_product_quality_context
+  description: >-
+    ACME Manufacturing product and supplier quality: warranty claims and warranty cost, dealer service
+    repairs, telematics faults and safety incidents for ACME units, plus supplier lots, incoming inspection,
+    SCARs, supplier recovery and lot containment, with the governed ACME business rules from the four-domain
+    ontology (ACME Core, Global Quality, Product Quality, Supplier Quality).
+
+agents:
+  before: QA_AGENT_BEFORE
+  after: QA_AGENT_AFTER
+  sense: QA_AGENT_SENSE
+
+ontology:
+  root: ACME Core
+  global: ACME Core.Global Quality
+  customer: ACME Core.Global Quality.Product Quality
+  supplier: ACME Core.Global Quality.Supplier Quality
+
+# ---------------------------------------------------------------- synthetic data
+data:
+  units: 20000
+  customers: 1500
+  dealers: 40
+  true_failures: 12000
+  build_start: '2022-01-01'
+  build_days: 1095
+  epp_every: 5          # every Nth unit has extended protection (not ACME warranty cost)
+  service_contract_every: 11
+  repower_every: 25     # every Nth unit got a replacement engine/motor (second ENGINE_SN)
+
+models:                 # code, family, serial prefix
+  - {code: C-700, family: Industrial Compressors, sn: CMP}
+  - {code: C-400, family: Industrial Compressors, sn: CMQ}
+  - {code: G-900, family: Power Generators, sn: GEN}
+  - {code: G-250, family: Power Generators, sn: GES}
+  - {code: P-300, family: Process Pumps, sn: PMP}
+  - {code: P-120, family: Process Pumps, sn: PMS}
+
+facilities: [FAC_RNO, FAC_MEM, FAC_LYN, FAC_MTY]
+
+dealer_names: [Apex Industrial, Summit Equipment, Harbor Power, Ridge Supply, Northline, Keystone, Prairie Machinery, Coastal Systems]
+regions: [NA, NA, NA, LATAM, EMEA, APAC]
+
+failure_modes:          # code, name, system group, quality dimension, safety, base claim cost
+  - {cd: FM01, name: Discharge hose rupture,  sys: HYD,  dim: RELIABILITY, safety: false, cost: 18000}
+  - {cd: FM02, name: Pressure relief valve failure, sys: SAF, dim: SAFETY, safety: true, cost: 4500}
+  - {cd: FM03, name: Bearing failure,         sys: ROT,  dim: RELIABILITY, safety: false, cost: 32000}
+  - {cd: FM04, name: Gearbox seal leak,       sys: PT,   dim: DURABILITY,  safety: false, cost: 26000}
+  - {cd: FM05, name: Cooling fan failure,     sys: COOL, dim: RELIABILITY, safety: false, cost: 9000}
+  - {cd: FM06, name: Control harness chafe,   sys: ELEC, dim: RELIABILITY, safety: false, cost: 3500}
+  - {cd: FM07, name: Emergency stop fault,    sys: CTRL, dim: SAFETY,      safety: true,  cost: 7000}
+  - {cd: FM08, name: Fuel injector failure,   sys: FUEL, dim: RELIABILITY, safety: false, cost: 5000}
+
+system_groups:
+  HYD: Hydraulics
+  SAF: Pressure Safety
+  ROT: Rotating Equipment
+  PT: Powertrain
+  COOL: Cooling
+  ELEC: Electrical
+  CTRL: Controls
+  FUEL: Fuel System
+
+end_markets:            # value of uptime, USD per downtime hour
+  - {cd: OIL_GAS, usd_per_hour: 2500}
+  - {cd: MANUFACTURING, usd_per_hour: 900}
+  - {cd: CONSTRUCTION, usd_per_hour: 450}
+  - {cd: UTILITIES, usd_per_hour: 400}
+  - {cd: AGRICULTURE, usd_per_hour: 350}
+
+archetypes:             # how a customer defines quality
+  - {code: GLOBAL_ENERGY,   rank: 1, def_cd: UPTIME,       definition: Availability / unplanned downtime hours, metric: DOWNTIME}
+  - {code: NATIONAL_FLEET,  rank: 2, def_cd: COST,         definition: Repair cost per unit, metric: REPAIR_COST}
+  - {code: RENTAL_FLEET,    rank: 3, def_cd: RELIABILITY,  definition: Repeat repairs / dealer returns, metric: REPEAT}
+  - {code: OWNER_OPERATOR,  rank: 4, def_cd: SAFETY_TRUST, definition: Safety incidents and perceived reliability, metric: SAFETY}
+
+cpi:                    # an issue already covered by a field campaign (holdout)
+  number: CPI-41207
+  model: P-300
+  fm: FM06
+  description: Control harness re-route campaign, already in field
+
+# The planted story the eval checks
+hero:
+  model: C-700
+  fm: FM01                     # discharge hose rupture
+  facility: FAC_MEM
+  quarter: '2024-04-01'        # build quarter with the spike (bad supplier lot)
+  question_market: OIL_GAS     # "cost to customers of <model> downtime for <market> customers"
+  question_model: G-900
+  archetype: GLOBAL_ENERGY
+
+suppliers:
+  - {id: SUP_BRIGHTLINE, name: Brightline Fluid Systems, region: NA,    commodity: Hoses & fittings, recovery: 0.60, months: 12}
+  - {id: SUP_TORQUE,     name: Torque Valve Co,          region: EMEA,  commodity: Valves,           recovery: 0.50, months: 24}
+  - {id: SUP_ORBIT,      name: Orbit Bearings,           region: NA,    commodity: Bearings,         recovery: 0.70, months: 18}
+  - {id: SUP_SEALCO,     name: SealCo Industrial,        region: EMEA,  commodity: Seals,            recovery: 0.40, months: 24}
+  - {id: SUP_FROST,      name: Frost Cooling,            region: APAC,  commodity: Cooling,          recovery: 0.50, months: 18}
+  - {id: SUP_VOLTA,      name: Volta Electronics,        region: EMEA,  commodity: Electrical & fuel, recovery: 0.50, months: 24}
+
+parts:                  # one part per system group
+  - {part: HS-5150, desc: Discharge hose assy,  sys: HYD,  supplier: SUP_BRIGHTLINE}
+  - {part: RV-2210, desc: Pressure relief valve, sys: SAF, supplier: SUP_TORQUE}
+  - {part: BR-0450, desc: Main bearing,          sys: ROT, supplier: SUP_ORBIT}
+  - {part: GS-8812, desc: Gearbox seal kit,      sys: PT,  supplier: SUP_SEALCO}
+  - {part: FN-6610, desc: Cooling fan,           sys: COOL, supplier: SUP_FROST}
+  - {part: CH-5501, desc: Control harness,       sys: ELEC, supplier: SUP_VOLTA}
+  - {part: ES-3307, desc: E-stop module,         sys: CTRL, supplier: SUP_TORQUE}
+  - {part: FI-9921, desc: Fuel injector,         sys: FUEL, supplier: SUP_VOLTA}
+
+bad_lot:
+  lot: L-5150
+  part: HS-5150
+  supplier: SUP_BRIGHTLINE
+  scar: SCAR-2042
+  root_cause: Crimp ferrule undersize on hose assembly; under investigation
+
+closed_scars:
+  - {id: SCAR-1987, supplier: SUP_TORQUE, part: RV-2210, opened: '2024-11-02', cause: Valve spring material change; corrected}
+  - {id: SCAR-2011, supplier: SUP_VOLTA,  part: CH-5501, opened: '2025-03-20', cause: Connector plating thickness; corrected}
+  - {id: SCAR-2030, supplier: SUP_ORBIT,  part: BR-0450, opened: '2025-06-11', cause: Bearing cage tolerance; corrected}
+
+# Live step: an addendum document the presenter loads into the ontology on stage
+live_addendum: field_campaign_addendum.md

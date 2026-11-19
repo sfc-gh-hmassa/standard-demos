@@ -1,6 +1,8 @@
 import json,glob,os,re,sys
-D='/Users/hmassa/cat_customer_quality_demo/eval/runs'
-s=open('/Users/hmassa/cat_customer_quality_demo/sql/04_load_eval.sql').read()
+import os
+HERE=os.path.dirname(os.path.abspath(__file__))
+D=os.path.join(HERE,'runs')
+s=open(os.path.join(HERE,'..','sql','04_load_eval.sql')).read()
 gt={int(i):(c,g.replace("''","'")) for i,c,q,g in re.findall(r"\((\d+),'(\w+)','((?:[^']|'')*)','((?:[^']|'')*)'\)",s)}
 out=[]
 for f in sorted(glob.glob(D+'/*.raw.json')):

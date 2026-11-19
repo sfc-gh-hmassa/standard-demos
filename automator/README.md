@@ -1,6 +1,6 @@
 # Automator (snowbot) — spec
 
-**Status: not built.** The snowbot turns a standard demo into a customer version.
+**Status: not built.** The snowbot turns a standard demo into a customer version. Its procedure is already written as the `skills/demo-customizer` skill; the snowbot should load that skill rather than re-implement it.
 
 ## Input
 

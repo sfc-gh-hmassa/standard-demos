@@ -1,5 +1,5 @@
 demo: semantic-layer
-derived_from: standard/semantic-layer   # standard not built yet; CAT was built first and is the source for it
+derived_from: null   # built before standard/semantic-layer existed; the standard was generalized from this build
 customer: Caterpillar
 call:
   date: 2026-11-20

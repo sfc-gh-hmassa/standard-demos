@@ -9,3 +9,5 @@ eval/runs*/
 *.tok
 *_tok
 .env
+build/
+**/build/

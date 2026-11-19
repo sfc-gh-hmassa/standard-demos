@@ -18,6 +18,7 @@ Full walkthrough, talk track and morning-of checklist: [PLAYBOOK.md](PLAYBOOK.md
 | `sql/10_revert_field_campaign.sql` | Resets the live ontology step |
 | `sql/cat_cortex_sense_build.sql` | Live Cortex Sense worksheet |
 | `agent/` | Agent specs (ontology + Sense) |
+| `ontology/ontology.yaml` | Declarative export of the live ontology; rebuild with `python3 tools/ontology_build.py --connection cat_cq_demo --file <this folder>/ontology/ontology.yaml` |
 | `ontology/cat_ontology_export.json` | Full export of the live ontology (4 domains, 49 nodes, 76 edges, 75 links) with term descriptions |
 | `sense/` | Cortex Sense scope files and ontology snapshots/ids |
 | `eval/` | Runner, extractor, grader, scorecard |
@@ -25,11 +26,10 @@ Full walkthrough, talk track and morning-of checklist: [PLAYBOOK.md](PLAYBOOK.md
 
 ## Known gaps (copied as-is)
 
-- **Build order is not one-click.** The ontology was built through `SYSTEM$` API calls in a working
-  session; there is no script that recreates them yet. `ontology/cat_ontology_export.json` is a full export
-  taken 2026-11-19 and is the input for a future rebuild script.
+- **Not on the template yet.** This version predates `standard/semantic-layer` and uses CAT names (DIM_MACHINE,
+  PRIME_PRODUCT_SN, RAW_SIMS_SERVICE...), so it doesn't render from the standard templates. The ontology rebuilds from
+  `ontology/ontology.yaml`; the SQL here is what was deployed.
 - **`01_base_data.sql` is unverified.** It was extracted from the playbook, which plants the hose
   spike in 2025 Q2; the deployed data uses 2024 Q2.
-- **Hardcoded local paths.** `eval/*.py` and `eval/*.sh` reference `/Users/hmassa/...` and the
-  `cat_cq_demo` snow connection.
+- The eval scripts here use the `cat_cq_demo` snow connection. For new versions use `tools/run_eval.py`.
 - Raw eval runs, the Alation pptx/pdf and `eval/answers.json` were left out on purpose.

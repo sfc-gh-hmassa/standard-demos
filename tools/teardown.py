@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Tear a demo down: agents, Cortex Sense context, ontology domains, database and warehouse.
+
+Usage:
+  python3 tools/teardown.py <demo-dir> [--keep-db] [--yes]
+
+Prints what it will drop and asks for confirmation unless --yes. Ontology domains are emptied
+(terms deleted, which removes their relationships and links) and dropped child-first, because
+DELETE_GLOSSARY_DOMAIN only drops an empty domain.
+"""
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from render import load_config  # noqa: E402
+from sf import dollar, q, run_sql, system_json  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("demo_dir")
+    ap.add_argument("--keep-db", action="store_true", help="keep database and warehouse")
+    ap.add_argument("--yes", action="store_true")
+    ap.add_argument("--connection")
+    a = ap.parse_args()
+    cfg, _ = load_config(a.demo_dir)
+    conn = a.connection or cfg["snowflake"]["connection"]
+    db, wh = cfg["snowflake"]["database"], cfg["snowflake"]["warehouse"]
+    o = cfg["ontology"]
+    domains = [o["supplier"], o["customer"], o["global"], o["root"]]   # children first
+    plan = [f"agents in {db}.AGENTS", f"Cortex Sense context {db}.CORTEX_SENSE.{cfg['sense']['context']}",
+            "ontology domains: " + ", ".join(domains)]
+    if not a.keep_db:
+        plan += [f"database {db}", f"warehouse {wh}"]
+    print("Will drop:\n  - " + "\n  - ".join(plan) + f"\nconnection: {conn}")
+    if not a.yes and input("Type the database name to confirm: ").strip() != db:
+        sys.exit("aborted")
+
+    for ag in cfg["agents"].values():
+        run_sql(f"DROP AGENT IF EXISTS {db}.AGENTS.{ag}", conn)
+    try:
+        body = json.dumps({"action": "delete-context", "parameters": {"name": cfg["sense"]["context"], "database_name": db, "schema_name": "CORTEX_SENSE"}})
+        print("sense:", json.dumps(system_json(f"SELECT SYSTEM$CORTEX_AGENT_CORTEX_CONTEXT_BUILDER({dollar(body)})", conn))[:200])
+    except Exception as e:
+        print("sense: skipped (", str(e)[-120:].replace("\n", " "), ")")
+    for d in domains:
+        r = system_json(f"SELECT SYSTEM$DELETE_ALL_GLOSSARY_TERMS({q(json.dumps({'domainFilter': d}))})", conn)
+        print(f"terms in {d}:", json.dumps(r)[:160])
+        r = system_json(f"SELECT SYSTEM$DELETE_GLOSSARY_DOMAIN({q(d)})", conn)
+        print(f"domain {d}:", json.dumps(r)[:160])
+    if not a.keep_db:
+        run_sql(f"DROP DATABASE IF EXISTS {db}; DROP WAREHOUSE IF EXISTS {wh};", conn)
+        print("dropped", db, wh)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage: run_one.sh <before|after> <id> "<question>"   (retries on intermittent OAuth connect failures)
 AG=$1; ID=$2; Q=$3
-OUT=/Users/hmassa/cat_customer_quality_demo/eval/runs
+OUT="$(cd "$(dirname "$0")" && pwd)/runs"; mkdir -p "$OUT"
 NAME=CAT_CQ_DEMO.AGENTS.CQ_AGENT_$(echo $AG | tr a-z A-Z)
 BODY=$(python3 -c 'import json,sys; print(json.dumps({"messages":[{"role":"user","content":[{"type":"text","text":sys.argv[1]}]}],"stream":False}))' "$Q")
 F=/tmp/run_${AG}_${ID}.sql

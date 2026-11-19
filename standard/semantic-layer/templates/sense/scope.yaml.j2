@@ -1,0 +1,53 @@
+{% set DB = snowflake.database %}
+business_domain: {{ sense.context | lower }}
+status: active
+warehouse: {{ snowflake.warehouse }}
+sources:
+- name: catalog_objects
+  type: snowflake_metadata
+  enabled: true
+  rules:
+  - type: pattern
+    pattern: {{ DB }}.RAW.*
+    user_prompt: raw warranty, dealer service, telematics, safety and supplier tables
+  - type: pattern
+    pattern: {{ DB }}.ATOMIC.*
+    user_prompt: atomic dims, facts, reference tables and governed views
+  - type: pattern
+    pattern: {{ DB }}.RAW._TRUE_FAILURES
+    excluded: true
+    user_prompt: exclude the answer key table
+  - type: pattern
+    pattern: {{ DB }}.AGENTS.*
+    excluded: true
+    user_prompt: exclude the eval questions
+- name: semantic_views
+  type: snowflake_content
+  enabled: true
+  rules:
+  - type: pattern
+    pattern: {{ DB }}.SEMANTIC.*
+    user_prompt: the four team semantic views plus the two governed views
+- name: stage_files
+  type: snowflake_content
+  enabled: true
+  rules:
+  - type: file
+    stage: {{ DB }}.DOCS.ONTOLOGY_SRC
+    file_pattern: definitions.md
+    user_prompt: the product quality rules document
+- name: business_ontology
+  type: snowflake_metadata
+  enabled: true
+  rules:
+{% for d in [ontology.root, ontology.global, ontology.customer, ontology.supplier] %}
+  - type: ontology_domain
+    domain: {{ d }}
+    user_prompt: the {{ d.split('.')[-1] }} ontology domain
+{% endfor %}
+# Query history stays off: it holds the eval ground-truth SQL and would leak answers into the context.
+- name: query_history
+  type: snowflake_metadata
+  enabled: false
+additional_instructions: []
+in_account_instructions: []

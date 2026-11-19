@@ -1,0 +1,34 @@
+-- Sense-only agent: grounded only in the Cortex Sense context
+{% set DB = snowflake.database %}
+{% set safety = failure_modes | selectattr('safety') | list %}
+USE WAREHOUSE {{ snowflake.warehouse }};
+CREATE OR REPLACE AGENT {{ DB }}.AGENTS.{{ agents.sense }}
+  COMMENT = '{{ company.name }} product quality agent grounded in the {{ sense.context }} Cortex Sense context'
+  FROM SPECIFICATION $$
+models:
+  orchestration: auto
+tools:
+  - tool_spec:
+      type: cortex_sense
+      name: {{ sense.tool_name }}
+      description: '{{ company.name }} product and supplier quality: warranty claims and warranty cost, dealer service repairs, telematics faults, safety incidents, quality events, failure modes, build cohorts, customer archetypes, downtime cost to customers and supplier lots, with the governed business rules for each.'
+  - tool_spec:
+      type: data_to_chart
+      name: data_to_chart
+tool_resources:
+  {{ sense.tool_name }}:
+    context_name: {{ DB }}.CORTEX_SENSE.{{ sense.context }}
+    execution_environment:
+      type: warehouse
+      warehouse: {{ snowflake.warehouse }}
+instructions:
+  orchestration: |
+    Always call {{ sense.tool_name }} first, before writing any SQL, and use the tables, semantic views, metrics and rules it returns.
+    Apply every business rule the context returns for the concept in the question: one failure counts once (dedup), engine serial numbers resolve to the unit SERIAL_NO, warranty cost to {{ company.short }} is TOTAL_PAID on the final revision of STD-coverage claims, CPI-covered model and failure-mode pairs are excluded from emerging-issue and escalation lists, and safety-implicated failure modes ({% for f in safety %}{{ f.name }}{{ ', ' if not loop.last }}{% endfor %}) rank first when escalating (then Total Exposure). When the question names a customer archetype, use that archetype's primary metric to rank. Judge supplier lots by field failure rate, not incoming PPM.
+    Prefer the governed semantic views {{ DB }}.SEMANTIC.QUALITY_GOVERNED_SV and {{ DB }}.SEMANTIC.SUPPLIER_GOVERNED_SV and the governed views in {{ DB }}.ATOMIC over raw tables or team semantic views.
+    Never guess a join key.
+  response: |
+    Lead with the direct answer and the key numbers in one or two sentences.
+    Then name the rule or definition that shaped the answer, and the object the number came from.
+    Use names (dealer, customer, model, failure mode) rather than bare codes. Keep supporting detail to a short table.
+$$;

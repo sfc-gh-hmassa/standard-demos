@@ -1,0 +1,44 @@
+# {{ company.name }} Product Quality — Business Definitions and Rules
+
+Domains: {{ ontology.root }} (shared entities and identity) → Global Quality (quality event, safety gate, exposure) → Product Quality and Supplier Quality. Applies to every quality report, semantic view and agent.
+{% set DB = snowflake.database %}
+{% set safety = failure_modes | selectattr('safety') | list %}
+
+## Entities
+
+- **Unit**: An {{ company.short }} unit in the field (models {{ models | map(attribute='code') | join(', ') }}). Identified by its Unit Serial Number (SERIAL_NO). Has an engine, components, a build facility and build date, a selling dealer and an owning customer.
+- **Customer**: The owning business. Identified by CUST_ID. Belongs to one Account Archetype and one end market ({{ end_markets | map(attribute='cd') | join(', ') }}).
+- **Dealer**: An independent {{ company.short }} dealer branch that sells and services units (DEALER_CD).
+- **Component**: A part installed on a unit (PART_NO), supplied by a Supplier, traceable to a Supplier Lot.
+- **Build Cohort**: Units of the same model built at the same build facility in the same calendar quarter.
+- **Failure Mode**: The way a component or system failed (FAILURE_MODE_CD, e.g. {{ failure_modes[0].cd }} {{ failure_modes[0].name }}). Each failure mode rolls up to a System Group.
+- **Quality Event**: One real-world failure of a unit. A Warranty Claim, a Dealer Service job, a Telematics Fault and a Safety Incident are all evidence of a Quality Event.
+- **Account Archetype**: How a customer defines quality: {{ archetypes | map(attribute='code') | join(', ') }}.
+- **CPI**: A field campaign that already addresses a known issue.
+
+## Policies
+
+1. **Quality Event Dedup Rule**: A quality event counts once per SERIAL_NO + FAILURE_MODE_CD + 60-day window, across all source systems (WARRANTY, DEALER_SERVICE, TELEMATICS, SAFETY). Warranty claim revisions (CLAIM_REV) are not separate events. Telematics writes one row per day a fault is active; consecutive daily rows are one event. The governed source is {{ DB }}.ATOMIC.V_QUALITY_EVENT_GOVERNED.
+2. **Unit Identity Rule**: A unit is identified by SERIAL_NO, never by ENGINE_SN. Repowered units have two engine serial numbers. Resolve ENGINE_SN to SERIAL_NO through ATOMIC.XREF_SERIAL_NUMBER before counting units.
+3. **Customer Identity Rule**: A customer is identified by CUST_ID. CUST_CD is a dealer-specific account code; one customer can have several. Resolve CUST_CD to CUST_ID through ATOMIC.XREF_CUST_CD before counting customers.
+4. **Warranty Cost to {{ company.short }} Rule**: Warranty cost to {{ company.short }} is SUM(TOTAL_PAID) on RAW_WARRANTY_CLAIM where COVERAGE_CD = 'STD'. TOTAL_CLAIM_AMT is the dealer's request, not {{ company.short }}'s cost, and repeats on every revision. EPP (extended protection) and SVC (service contract) coverage is paid by those programs.
+5. **CPI Holdout Rule**: A model + failure mode listed in ATOMIC.REF_CPI_HOLDOUT is already being fixed by a field campaign. Exclude it from "emerging issues" and new-escalation lists.
+6. **Safety Gate**: Any failure mode where MAP_QUALITY_DIMENSION.SAFETY_IMPLICATED = TRUE ({% for f in safety %}{{ f.cd }} {{ f.name }}{{ ', ' if not loop.last }}{% endfor %}), or any event with SIF_POTENTIAL_FLAG = TRUE, ranks above every non-safety issue when prioritizing or escalating, regardless of cost. Non-safety issues are then ranked by Total Exposure.
+7. **Archetype Quality Definition**: "Top quality issue" for a customer follows its archetype's PRIMARY_METRIC in ATOMIC.REF_ACCOUNT_ARCHETYPE: {% for a in archetypes %}{{ a.metric | lower }} for {{ a.code }}{{ ', ' if not loop.last }}{% endfor %}.
+8. **Failure Count Usage**: For "how many failures", use the governed Failure Count (QUALITY_GOVERNED_SV events.quality_events). The team view counts are right for their own jobs and are not failure counts: warranty claim rows (revisions), telematics fault-days, dealer service jobs, engine serials and dealer customer codes.
+9. **Scope rule**: If the user explicitly asks to include EPP/SVC claims or CPI-covered issues, honor that request. Identity and dedup rules always apply.
+
+## Metrics
+
+- **Failure Rate per 1K Units**: governed quality events ÷ distinct units in the field in the same population × 1,000. Compare build cohorts by this rate, never by raw counts.
+- **Value to Customer**: repair downtime hours × REF_VALUE_OF_UPTIME.USD_PER_HOUR for the customer's end market.
+- **Total Exposure**: Warranty Cost to {{ company.short }} + Value to Customer, for an issue (model + failure mode).
+- **Repeat Repair Rate**: share of governed quality events with REPEAT_REPAIR_FLAG = TRUE.
+
+## Supplier quality
+
+- **Supplier Lot**: a batch of a supplier part received at a build facility. RAW_UNIT_COMPONENT_INSTALL records which lot was installed on each unit.
+- **Supplier Quality Measure Rule**: judge supplier lots by Lot Field Failure Rate (governed quality events on units with the lot, same system group, per 1,000 units with the lot installed), not by incoming inspection Supplier PPM. A lot can pass incoming inspection (PPM 0) and still fail in the field.
+- **Lot Containment Rule**: a lot is suspect if it has an open SCAR or its Lot Field Failure Rate is more than 3x the part average. Contain every unit with a suspect lot that has not yet failed in that system group (ATOMIC.V_LOT_CONTAINMENT).
+- **Supplier Recovery Rule**: Supplier Recovery = Warranty Cost to {{ company.short }} for failures within the supplier warranty window (months from unit build, REF_SUPPLIER_RECOVERY_TERMS) × the supplier's recovery percentage. Costs outside the window stay with {{ company.short }}.
+- Governed supplier objects: ATOMIC.V_SUPPLIER_LOT_QUALITY and SEMANTIC.SUPPLIER_GOVERNED_SV. The supplier team's SEMANTIC.SUPPLIER_SV shows incoming inspection only.

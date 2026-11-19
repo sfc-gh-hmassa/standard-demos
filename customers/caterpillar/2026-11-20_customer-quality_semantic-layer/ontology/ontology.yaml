@@ -1,0 +1,1112 @@
+root: CAT Core
+domains:
+- CAT Core
+- CAT Core.Global Quality
+- CAT Core.Global Quality.Customer Quality
+- CAT Core.Global Quality.Supplier Quality
+terms:
+- name: Build Facility
+  domain: CAT Core
+  kind: ENTITY
+  description: The Caterpillar plant where a machine was built (BUILD_FACILITY_CD).
+  synonyms:
+  - Plant
+  - Factory
+- name: Component
+  domain: CAT Core
+  kind: ENTITY
+  description: A part installed on a machine (PART_NO), supplied by a Supplier and traceable to a Supplier Lot.
+  synonyms:
+  - Part
+- name: Customer
+  domain: CAT Core
+  kind: ENTITY
+  description: The business that owns and operates Cat machines. Identified by Customer ID (CUST_ID); belongs to
+    one Account Archetype and one end market.
+  synonyms:
+  - Owner
+  - Account
+- name: Customer ID
+  domain: CAT Core
+  kind: TERM
+  description: The enterprise customer identifier (CUST_ID). Dealer-specific customer codes (CUST_CD) map to it
+    via XREF_CUST_CD.
+  synonyms:
+  - CUST_ID
+- name: Customer Identity Rule
+  domain: CAT Core
+  kind: POLICY
+  description: A customer is identified by CUST_ID. CUST_CD is dealer-specific and one customer can have several;
+    resolve via ATOMIC.XREF_CUST_CD before counting customers.
+- name: Dealer
+  domain: CAT Core
+  kind: ENTITY
+  description: An independent Cat dealer branch that sells and services machines (DEALER_CD).
+  synonyms:
+  - Dealer branch
+- name: Engine Serial Number
+  domain: CAT Core
+  kind: TERM
+  description: Serial number of the engine installed in a machine (ENGINE_SN). Changes when a machine is repowered;
+    not a machine identifier.
+  synonyms:
+  - ESN
+  - ENGINE_SN
+- name: Failure Mode
+  domain: CAT Core
+  kind: ENTITY
+  description: The way a component or system failed (FAILURE_MODE_CD, e.g. FM01 Hydraulic hose rupture). Rolls up
+    to a System Group.
+  synonyms:
+  - Failure code
+- name: Machine
+  domain: CAT Core
+  kind: ENTITY
+  description: A Cat machine in the field (e.g. a 797F mining truck). Identified by its Prime Product Serial Number;
+    has components, a build facility and build date, a selling dealer and an owning customer.
+  synonyms:
+  - Prime product
+  - Unit
+  - Asset
+  - Equipment
+- name: Machine Identity Rule
+  domain: CAT Core
+  kind: POLICY
+  description: A machine is identified by PRIME_PRODUCT_SN, never ENGINE_SN. Repowered machines have two engine
+    serials; resolve ENGINE_SN to PRIME_PRODUCT_SN via ATOMIC.XREF_SERIAL_NUMBER before counting machines.
+- name: Prime Product Serial Number
+  domain: CAT Core
+  kind: TERM
+  description: The serial number that identifies a machine (PRIME_PRODUCT_SN, e.g. LAJ00006). The only valid machine
+    identifier across systems.
+  synonyms:
+  - Prime SN
+  - PRIME_PRODUCT_SN
+  - Serial number
+- name: System Group
+  domain: CAT Core
+  kind: DIMENSION
+  description: Machine system a failure mode belongs to (Hydraulics, Brakes, Engine, Powertrain, Cooling, Electrical,
+    Steering, Fuel System).
+  synonyms:
+  - System
+- name: Account Archetype
+  domain: CAT Core.Global Quality
+  kind: DIMENSION
+  description: 'How a customer defines quality: GLOBAL_MINER (uptime), NATIONAL_CONTRACTOR (cost), RENTAL_FLEET
+    (repeat repairs), OWNER_OPERATOR (safety).'
+  synonyms:
+  - Customer archetype
+- name: Archetype Quality Definition
+  domain: CAT Core.Global Quality
+  kind: POLICY
+  description: 'The top quality issue for a customer follows its archetype''s PRIMARY_METRIC (ATOMIC.REF_ACCOUNT_ARCHETYPE):
+    downtime for GLOBAL_MINER, repair cost for NATIONAL_CONTRACTOR, repeat repairs for RENTAL_FLEET, safety for
+    OWNER_OPERATOR.'
+- name: Quality Event
+  domain: CAT Core.Global Quality
+  kind: ENTITY
+  description: One real-world failure of a machine. Warranty claims, dealer service events, telematics faults and
+    safety incidents are all evidence of quality events; the same failure usually appears in several source systems.
+  synonyms:
+  - Failure
+  - Quality issue event
+- name: Quality Event Dedup Rule
+  domain: CAT Core.Global Quality
+  kind: POLICY
+  description: 'A quality event counts once per Prime Product Serial Number + failure mode + 60-day window across
+    WARRANTY, SIMS, PRODUCT_LINK and SAFETY sources. Warranty revisions and daily telematics rows are not separate
+    events. Governed source: CAT_CQ_DEMO.ATOMIC.V_QUALITY_EVENT_GOVERNED.'
+  synonyms:
+  - Dedup rule
+- name: Safety Gate
+  domain: CAT Core.Global Quality
+  kind: POLICY
+  description: Any failure mode with MAP_QUALITY_DIMENSION.SAFETY_IMPLICATED = TRUE (FM02 Service brake fade, FM07
+    Steering cylinder leak), or any event with SIF_POTENTIAL_FLAG = TRUE, ranks above every non-safety issue when
+    prioritizing or escalating, regardless of cost. Non-safety issues are then ranked by Total Exposure (Warranty
+    Cost to CAT + Value to Customer). When the question names a customer archetype, the Archetype Quality Definition
+    sets the ranking metric instead, and safety-implicated modes are reported alongside.
+  synonyms:
+  - Safety rule
+  - SIF gate
+- name: Safety Incident
+  domain: CAT Core.Global Quality
+  kind: ENTITY
+  description: A reported safety incident tied to a machine failure, with injury and SIF (serious injury or fatality)
+    potential flags.
+  synonyms:
+  - SIF incident
+- name: Total Exposure
+  domain: CAT Core.Global Quality
+  kind: METRIC
+  description: 'Total business impact of an issue (model + failure mode): Warranty Cost to CAT plus Value to Customer.'
+  formula: Warranty Cost to CAT + Value to Customer
+  synonyms:
+  - Exposure
+  - Issue exposure
+- name: Value to Customer
+  domain: CAT Core.Global Quality
+  kind: METRIC
+  description: 'Cost of a failure to the customer: repair downtime hours times the value of uptime for the customer''s
+    end market (REF_VALUE_OF_UPTIME.USD_PER_HOUR).'
+  formula: SUM(DOWNTIME_HOURS * USD_PER_HOUR)
+  synonyms:
+  - VTC
+  - Cost to customer
+  - Downtime cost
+- name: Build Cohort
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: ENTITY
+  description: Machines of the same model built at the same build facility in the same calendar quarter. The unit
+    of plant / build-cohort isolation in root-cause analysis.
+  synonyms:
+  - Build quarter cohort
+- name: CPI
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: ENTITY
+  description: 'Customer Product Improvement: a field campaign already addressing a known model + failure mode issue
+    (REF_CPI_HOLDOUT).'
+  synonyms:
+  - Customer Product Improvement
+  - Field campaign
+- name: CPI Holdout Rule
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: POLICY
+  description: Model + failure mode combinations in ATOMIC.REF_CPI_HOLDOUT are already addressed by a field campaign;
+    exclude them from emerging-issue and new-escalation lists unless explicitly requested.
+- name: Claim Record Count
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: METRIC
+  description: 'Warranty team metric: number of warranty claim records. Every claim revision is a separate record,
+    so this counts claim paperwork, not failures. Reported by WARRANTY_SV as failure_count and claim_count.'
+  formula: COUNT(CLAIM_NO) over every revision row
+  synonyms:
+  - Warranty claim count
+  - WARRANTY_SV failure_count
+- name: Dealer Claim Amount
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: METRIC
+  description: What dealers requested in warranty claims (TOTAL_CLAIM_AMT), summed across every claim revision and
+    all coverage types. Used for dealer reimbursement analysis. Not the same as Warranty Cost to CAT, which is what
+    Caterpillar paid on standard coverage. This is what the Warranty team view reports as warranty_cost.
+  formula: SUM(TOTAL_CLAIM_AMT)
+  synonyms:
+  - Claim amount
+  - Dealer claimed amount
+- name: Dealer Customer Code Count
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: METRIC
+  description: 'Dealer service team metric: distinct dealer-specific customer codes. Overstates customers because
+    one customer has a code at each dealer. Reported by SERVICE_SV as customers_affected.'
+  formula: COUNT(DISTINCT CUST_CD)
+  synonyms:
+  - SERVICE_SV customers_affected
+- name: Engine Serial Count
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: METRIC
+  description: 'Dealer service team metric: distinct engine serial numbers. Overstates machines because a repowered
+    machine has two engine serials. Reported by SERVICE_SV as machines_affected.'
+  formula: COUNT(DISTINCT ENGINE_SN)
+  synonyms:
+  - SERVICE_SV machines_affected
+- name: Failure Count
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: METRIC
+  description: 'Governed count of real-world failures: one Quality Event per machine (Prime Product SN) + failure
+    mode + 60-day window, deduplicated across warranty, dealer service, Product Link and safety records.'
+  formula: COUNT(governed quality events)
+  synonyms:
+  - Failures
+  - Number of failures
+  - Failure events
+- name: Failure Count Usage
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: POLICY
+  description: 'For ''how many failures'', ''how many machines'' or ''how many customers'', use the governed Failure
+    Count, Machine (Prime Product SN) and Customer (CUST_ID). The team view metrics are correct for their own jobs
+    and must not be reported as failures: Claim Record Count for warranty claim workload, Fault-Day Count for Product
+    Link connectivity and uptime, Service Job Count for dealer workload, Engine Serial Count and Dealer Customer
+    Code Count for dealer record keeping. When a team view would give a different number, give the governed number
+    and say which view differs and why.'
+  synonyms:
+  - Which count to use
+- name: Failure Rate per 1K Machines
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: METRIC
+  description: Governed quality events divided by distinct machines in the field in the same population, times 1,000.
+    Compare build cohorts by this rate, never raw counts.
+  formula: 1000 * COUNT(governed quality events) / COUNT(DISTINCT PRIME_PRODUCT_SN in population)
+  synonyms:
+  - Failure rate
+  - Rate per 1K
+- name: Fault-Day Count
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: METRIC
+  description: 'Telematics team metric: Product Link fault rows, one row per day a fault is active. A fault active
+    for 5 days counts 5. Reported by TELEMATICS_SV as failures.'
+  formula: SUM(FAULT_COUNT) over daily fault rows
+  synonyms:
+  - Failures detected
+  - TELEMATICS_SV failures
+  - Fault days
+- name: Repeat Repair Rate
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: METRIC
+  description: Share of governed quality events where the machine came back for the same repair (REPEAT_REPAIR_FLAG).
+  formula: COUNT_IF(REPEAT_REPAIR_FLAG) / COUNT(*)
+  synonyms:
+  - Repeat rate
+  - Comeback rate
+- name: Service Event
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: ENTITY
+  description: A dealer service repair recorded in SIMS (RAW_SIMS_SERVICE), keyed by engine serial number and dealer
+    customer code.
+  synonyms:
+  - SIMS event
+  - Repair
+- name: Service Job Count
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: METRIC
+  description: 'Dealer service team metric: number of SIMS service jobs. Repowered machines are double-logged under
+    the old and new engine serial. Reported by SERVICE_SV as service_events.'
+  formula: COUNT(SIMS_ID)
+  synonyms:
+  - Service events
+  - SIMS events
+  - Dealer jobs
+- name: Telematics Fault
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: ENTITY
+  description: A Product Link fault code reported by a connected machine (RAW_PRODUCT_LINK_FAULT); one row per day
+    the fault is active.
+  synonyms:
+  - Product Link fault
+  - Fault code
+- name: Warranty Claim
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: ENTITY
+  description: A dealer claim for warranty reimbursement on a failure (RAW_WARRANTY_CLAIM). Claims are revised and
+    resubmitted; each revision is a row.
+  synonyms:
+  - Claim
+- name: Warranty Cost Population Rule
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: POLICY
+  description: Warranty cost to Caterpillar uses TOTAL_PAID on the final claim revision only, and only CUSTOM_CVRG_CD
+    = 'STD'. TOTAL_CLAIM_AMT is the dealer request; EPP and CVA coverage are not CAT warranty cost. If the user
+    explicitly asks to include EPP/CVA, honor it.
+  synonyms:
+  - Warranty population rule
+- name: Warranty Cost to CAT
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: METRIC
+  description: 'Warranty cost paid by Caterpillar: final-revision TOTAL_PAID for standard coverage claims.'
+  formula: SUM(TOTAL_PAID) WHERE CUSTOM_CVRG_CD = 'STD'
+  synonyms:
+  - Warranty cost
+  - Cost to Caterpillar
+  - Warranty spend
+- name: Warranty Metric Usage
+  domain: CAT Core.Global Quality.Customer Quality
+  kind: POLICY
+  description: Use Warranty Cost to CAT for any question about warranty cost, cost to Caterpillar, spend or exposure.
+    Use Dealer Claim Amount only when the question is explicitly about what dealers claimed or dealer reimbursement.
+    When the two differ, give Warranty Cost to CAT and explain that the Warranty team view (warranty_cost) reports
+    Dealer Claim Amount.
+- name: Incoming Inspection
+  domain: CAT Core.Global Quality.Supplier Quality
+  kind: ENTITY
+  description: 'Receiving inspection of a supplier lot at the build facility: a sample of parts inspected and the
+    number rejected (RAW_INCOMING_INSPECTION).'
+  synonyms:
+  - Receiving inspection
+  - IQC
+- name: Lot Containment Rule
+  domain: CAT Core.Global Quality.Supplier Quality
+  kind: POLICY
+  description: A supplier lot is suspect when it has an open SCAR or its Lot Field Failure Rate exceeds 3x the average
+    for that part. Every machine with a suspect lot installed that has not yet failed in that system group must
+    be contained (V_LOT_CONTAINMENT).
+  synonyms:
+  - Containment rule
+- name: Lot Field Failure Rate
+  domain: CAT Core.Global Quality.Supplier Quality
+  kind: METRIC
+  description: 'Governed supplier quality: governed quality events attributed to a supplier lot (lot installed in
+    the failed system group) per 1,000 machines the lot was installed on.'
+  formula: 1000 * COUNT(governed quality events on machines with the lot, same system group) / COUNT(DISTINCT machines
+    with the lot installed)
+  synonyms:
+  - Supplier field failure rate
+  - Lot failure rate
+- name: SCAR
+  domain: CAT Core.Global Quality.Supplier Quality
+  kind: ENTITY
+  description: Supplier Corrective Action Request opened against a supplier, part or lot when a quality problem
+    is traced to the supplier (RAW_SCAR).
+  synonyms:
+  - Supplier corrective action
+  - Corrective action request
+- name: Supplier
+  domain: CAT Core.Global Quality.Supplier Quality
+  kind: ENTITY
+  description: A company that supplies components to Caterpillar (SUPPLIER_ID).
+  synonyms:
+  - Vendor
+- name: Supplier Lot
+  domain: CAT Core.Global Quality.Supplier Quality
+  kind: ENTITY
+  description: A production lot of a component from a supplier (SUPPLIER_LOT_NO, e.g. L-2417). Used for root-cause
+    isolation.
+  synonyms:
+  - Lot
+- name: Supplier PPM
+  domain: CAT Core.Global Quality.Supplier Quality
+  kind: METRIC
+  description: 'Incoming inspection quality: parts rejected per million inspected at receiving. Measures what the
+    supplier ships, not how the part performs in the field.'
+  formula: 1000000 * SUM(QTY_REJECTED) / SUM(QTY_INSPECTED)
+  synonyms:
+  - Incoming PPM
+  - Parts per million
+- name: Supplier Quality Measure Rule
+  domain: CAT Core.Global Quality.Supplier Quality
+  kind: POLICY
+  description: Rank and judge supplier lots by Lot Field Failure Rate (governed quality events per 1K installed
+    machines), not by incoming inspection Supplier PPM. A lot can pass incoming inspection and still fail in the
+    field; Supplier PPM is reported alongside for reference only.
+- name: Supplier Recovery
+  domain: CAT Core.Global Quality.Supplier Quality
+  kind: METRIC
+  description: 'Contracted amount the supplier reimburses CAT: Warranty Cost to CAT for failures within the supplier
+    warranty window (months from machine build) times the supplier recovery percentage (REF_SUPPLIER_RECOVERY_TERMS).'
+  formula: SUM(Warranty Cost to CAT WHERE event_date <= install_dt + supplier_warranty_months) * recovery_pct
+  synonyms:
+  - Supplier chargeback
+  - Supplier cost recovery
+- name: Supplier Recovery Rule
+  domain: CAT Core.Global Quality.Supplier Quality
+  kind: POLICY
+  description: Supplier Recovery is claimed only for failures inside the supplier warranty window and only at the
+    contracted recovery percentage; costs outside the window stay with CAT.
+relationships:
+- source: Account Archetype
+  target: Customer
+  type: CLASSIFIES
+- source: Archetype Quality Definition
+  target: Account Archetype
+  type: APPLIES_TO
+- source: Build Cohort
+  target: Machine
+  type: HAS_PART
+- source: Build Facility
+  target: Build Cohort
+  type: HAS_PART
+- source: CPI
+  target: Failure Mode
+  type: RELATED_TO
+- source: CPI Holdout Rule
+  target: CPI
+  type: APPLIES_TO
+- source: CPI Holdout Rule
+  target: Failure Mode
+  type: APPLIES_TO
+- source: Claim Record Count
+  target: Warranty Claim
+  type: MEASURES
+- source: Claim Record Count
+  target: Failure Count
+  type: RELATED_TO
+- source: Customer
+  target: Machine
+  type: HAS_PART
+- source: Customer
+  target: Customer ID
+  type: IDENTIFIED_BY
+- source: Customer Identity Rule
+  target: Customer
+  type: APPLIES_TO
+- source: Customer Identity Rule
+  target: Dealer Customer Code Count
+  type: APPLIES_TO
+- source: Dealer
+  target: Machine
+  type: RELATED_TO
+- source: Dealer Claim Amount
+  target: Warranty Claim
+  type: MEASURES
+- source: Dealer Claim Amount
+  target: Warranty Cost to CAT
+  type: RELATED_TO
+- source: Dealer Customer Code Count
+  target: Customer
+  type: MEASURES
+- source: Engine Serial Count
+  target: Machine
+  type: MEASURES
+- source: Failure Count
+  target: Quality Event
+  type: MEASURES
+- source: Failure Count Usage
+  target: Claim Record Count
+  type: APPLIES_TO
+- source: Failure Count Usage
+  target: Dealer Customer Code Count
+  type: APPLIES_TO
+- source: Failure Count Usage
+  target: Engine Serial Count
+  type: APPLIES_TO
+- source: Failure Count Usage
+  target: Failure Count
+  type: APPLIES_TO
+- source: Failure Count Usage
+  target: Fault-Day Count
+  type: APPLIES_TO
+- source: Failure Count Usage
+  target: Service Job Count
+  type: APPLIES_TO
+- source: Failure Mode
+  target: Quality Event
+  type: CLASSIFIES
+- source: Failure Rate per 1K Machines
+  target: Build Cohort
+  type: MEASURES
+- source: Fault-Day Count
+  target: Telematics Fault
+  type: MEASURES
+- source: Fault-Day Count
+  target: Failure Count
+  type: RELATED_TO
+- source: Incoming Inspection
+  target: Supplier Lot
+  type: MEASURES
+- source: Lot Containment Rule
+  target: Supplier Lot
+  type: APPLIES_TO
+- source: Lot Field Failure Rate
+  target: Supplier Lot
+  type: MEASURES
+- source: Machine
+  target: Component
+  type: HAS_PART
+- source: Machine
+  target: Prime Product Serial Number
+  type: IDENTIFIED_BY
+- source: Machine
+  target: Engine Serial Number
+  type: RELATED_TO
+- source: Machine Identity Rule
+  target: Engine Serial Count
+  type: APPLIES_TO
+- source: Machine Identity Rule
+  target: Engine Serial Number
+  type: APPLIES_TO
+- source: Machine Identity Rule
+  target: Machine
+  type: APPLIES_TO
+- source: Quality Event
+  target: Lot Field Failure Rate
+  type: DERIVES
+- source: Quality Event
+  target: Machine
+  type: RELATED_TO
+- source: Quality Event
+  target: Supplier Lot
+  type: RELATED_TO
+- source: Quality Event Dedup Rule
+  target: Failure Count
+  type: APPLIES_TO
+- source: Quality Event Dedup Rule
+  target: Failure Rate per 1K Machines
+  type: APPLIES_TO
+- source: Quality Event Dedup Rule
+  target: Quality Event
+  type: APPLIES_TO
+- source: Repeat Repair Rate
+  target: Service Event
+  type: MEASURES
+- source: SCAR
+  target: Supplier
+  type: APPLIES_TO
+- source: Safety Gate
+  target: Failure Mode
+  type: APPLIES_TO
+- source: Safety Gate
+  target: Safety Incident
+  type: APPLIES_TO
+- source: Safety Incident
+  target: Quality Event
+  type: IS_A
+- source: Service Event
+  target: Quality Event
+  type: IS_A
+- source: Service Job Count
+  target: Service Event
+  type: MEASURES
+- source: Service Job Count
+  target: Failure Count
+  type: RELATED_TO
+- source: Supplier
+  target: Supplier Lot
+  type: HAS_PART
+- source: Supplier Lot
+  target: Component
+  type: APPLIES_TO
+- source: Supplier Lot
+  target: Component
+  type: HAS_PART
+- source: Supplier Lot
+  target: Build Cohort
+  type: RELATED_TO
+- source: Supplier Lot
+  target: Machine
+  type: RELATED_TO
+- source: Supplier PPM
+  target: Incoming Inspection
+  type: MEASURES
+- source: Supplier Quality Measure Rule
+  target: Lot Field Failure Rate
+  type: APPLIES_TO
+- source: Supplier Quality Measure Rule
+  target: Supplier PPM
+  type: APPLIES_TO
+- source: Supplier Recovery Rule
+  target: Supplier Recovery
+  type: APPLIES_TO
+- source: System Group
+  target: Failure Mode
+  type: CLASSIFIES
+- source: Telematics Fault
+  target: Quality Event
+  type: IS_A
+- source: Total Exposure
+  target: Failure Mode
+  type: MEASURES
+- source: Total Exposure
+  target: Quality Event
+  type: MEASURES
+- source: Value to Customer
+  target: Total Exposure
+  type: DERIVES
+- source: Value to Customer
+  target: Quality Event
+  type: MEASURES
+- source: Warranty Claim
+  target: Quality Event
+  type: IS_A
+- source: Warranty Cost Population Rule
+  target: Warranty Claim
+  type: APPLIES_TO
+- source: Warranty Cost Population Rule
+  target: Warranty Cost to CAT
+  type: APPLIES_TO
+- source: Warranty Cost to CAT
+  target: Supplier Recovery
+  type: DERIVES
+- source: Warranty Cost to CAT
+  target: Total Exposure
+  type: DERIVES
+- source: Warranty Cost to CAT
+  target: Quality Event
+  type: MEASURES
+- source: Warranty Cost to CAT
+  target: Warranty Claim
+  type: MEASURES
+- source: Warranty Metric Usage
+  target: Dealer Claim Amount
+  type: APPLIES_TO
+- source: Warranty Metric Usage
+  target: Warranty Cost to CAT
+  type: APPLIES_TO
+links:
+- term: Account Archetype
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.REF_ACCOUNT_ARCHETYPE
+    objectName: REF_ACCOUNT_ARCHETYPE
+- term: Account Archetype
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: DIMENSION
+    subObjectName: ACCOUNT_ARCHETYPE
+- term: Archetype Quality Definition
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.REF_ACCOUNT_ARCHETYPE
+    objectName: REF_ACCOUNT_ARCHETYPE
+- term: Build Cohort
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_MACHINE
+    dimensionName: BUILD_DT
+- term: Build Cohort
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: COHORTS
+    subObjectType: DIMENSION
+    subObjectName: COHORT_BUILD_QUARTER
+- term: Build Facility
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_MACHINE
+    dimensionName: BUILD_FACILITY_CD
+- term: Build Facility
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: DIMENSION
+    subObjectName: BUILD_FACILITY
+- term: Build Facility
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.WARRANTY_SV
+    entityQualifier: MACHINES
+    subObjectType: DIMENSION
+    subObjectName: BUILD_FACILITY
+- term: CPI
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.REF_CPI_HOLDOUT
+    objectName: REF_CPI_HOLDOUT
+- term: CPI Holdout Rule
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.REF_CPI_HOLDOUT
+    objectName: REF_CPI_HOLDOUT
+- term: CPI Holdout Rule
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: DIMENSION
+    subObjectName: CPI_COVERED
+- term: Claim Record Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.WARRANTY_SV
+    entityQualifier: CLAIMS
+    subObjectType: METRIC
+    subObjectName: CLAIM_COUNT
+- term: Claim Record Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.WARRANTY_SV
+    entityQualifier: CLAIMS
+    subObjectType: METRIC
+    subObjectName: FAILURE_COUNT
+- term: Component
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_COMPONENT
+    objectName: DIM_COMPONENT
+- term: Customer
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_CUSTOMER
+    objectName: DIM_CUSTOMER
+- term: Customer
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: CUSTOMERS_AFFECTED
+- term: Customer ID
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_CUSTOMER
+    dimensionName: CUST_ID
+- term: Customer Identity Rule
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.XREF_CUST_CD
+    objectName: XREF_CUST_CD
+- term: Dealer
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_DEALER
+    objectName: DIM_DEALER
+- term: Dealer
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_DEALER
+    dimensionName: NAME
+- term: Dealer
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_DEALER
+    dimensionName: DEALER_CD
+- term: Dealer Claim Amount
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.RAW.RAW_WARRANTY_CLAIM
+    dimensionName: TOTAL_CLAIM_AMT
+- term: Dealer Claim Amount
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.WARRANTY_SV
+    entityQualifier: CLAIMS
+    subObjectType: METRIC
+    subObjectName: WARRANTY_COST
+- term: Dealer Customer Code Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SERVICE_SV
+    entityQualifier: SERVICE
+    subObjectType: METRIC
+    subObjectName: CUSTOMERS_AFFECTED
+- term: Engine Serial Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SERVICE_SV
+    entityQualifier: SERVICE
+    subObjectType: METRIC
+    subObjectName: MACHINES_AFFECTED
+- term: Engine Serial Number
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.ATOMIC.XREF_SERIAL_NUMBER
+    dimensionName: ENGINE_SN
+- term: Failure Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: QUALITY_EVENTS
+- term: Failure Mode
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_FAILURE_MODE
+    objectName: DIM_FAILURE_MODE
+- term: Failure Mode
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: DIMENSION
+    subObjectName: FAILURE_MODE
+- term: Failure Mode
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.WARRANTY_SV
+    entityQualifier: FAILURE_MODES
+    subObjectType: DIMENSION
+    subObjectName: FAILURE_MODE
+- term: Failure Rate per 1K Machines
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: COHORTS
+    subObjectType: METRIC
+    subObjectName: FAILURE_RATE_PER_1K
+- term: Fault-Day Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.TELEMATICS_SV
+    entityQualifier: FAULTS
+    subObjectType: METRIC
+    subObjectName: FAILURES
+- term: Incoming Inspection
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.RAW.RAW_INCOMING_INSPECTION
+    objectName: RAW_INCOMING_INSPECTION
+- term: Incoming Inspection
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SUPPLIER_SV
+- term: Lot Containment Rule
+  role: DESCRIBES
+  ref:
+    refType: VIEW
+    fqn: CAT_CQ_DEMO.ATOMIC.V_LOT_CONTAINMENT
+- term: Lot Containment Rule
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SUPPLIER_GOVERNED_SV
+- term: Lot Field Failure Rate
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SUPPLIER_GOVERNED_SV
+    entityQualifier: LOTS
+    subObjectType: METRIC
+    subObjectName: FIELD_FAILURE_RATE_PER_1K
+- term: Lot Field Failure Rate
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SUPPLIER_GOVERNED_SV
+- term: Machine
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_MACHINE
+    objectName: DIM_MACHINE
+- term: Machine
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: MACHINES_AFFECTED
+- term: Machine Identity Rule
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.XREF_SERIAL_NUMBER
+    objectName: XREF_SERIAL_NUMBER
+- term: Prime Product Serial Number
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_MACHINE
+    dimensionName: PRIME_PRODUCT_SN
+- term: Quality Event
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.FACT_QUALITY_EVENT
+    objectName: FACT_QUALITY_EVENT
+- term: Quality Event
+  role: DESCRIBES
+  ref:
+    refType: VIEW
+    fqn: CAT_CQ_DEMO.ATOMIC.V_QUALITY_EVENT_GOVERNED
+- term: Quality Event
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: QUALITY_EVENTS
+- term: Quality Event Dedup Rule
+  role: DESCRIBES
+  ref:
+    refType: VIEW
+    fqn: CAT_CQ_DEMO.ATOMIC.V_QUALITY_EVENT_GOVERNED
+- term: Repeat Repair Rate
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.RAW.RAW_SIMS_SERVICE
+    dimensionName: REPEAT_REPAIR_FLAG
+- term: Repeat Repair Rate
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: REPEAT_REPAIR_RATE
+- term: SCAR
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.RAW.RAW_SCAR
+    objectName: RAW_SCAR
+- term: SCAR
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SUPPLIER_SV
+- term: Safety Gate
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.MAP_QUALITY_DIMENSION
+    objectName: MAP_QUALITY_DIMENSION
+- term: Safety Gate
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: DIMENSION
+    subObjectName: SAFETY_IMPLICATED
+- term: Safety Incident
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.RAW.RAW_SAFETY_INCIDENT
+    objectName: RAW_SAFETY_INCIDENT
+- term: Service Event
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.RAW.RAW_SIMS_SERVICE
+    objectName: RAW_SIMS_SERVICE
+- term: Service Job Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SERVICE_SV
+    entityQualifier: SERVICE
+    subObjectType: METRIC
+    subObjectName: SERVICE_EVENTS
+- term: Supplier
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_COMPONENT
+    dimensionName: SUPPLIER_ID
+- term: Supplier
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_SUPPLIER
+    objectName: DIM_SUPPLIER
+- term: Supplier Lot
+  role: DESCRIBES
+  ref:
+    refType: VIEW
+    fqn: CAT_CQ_DEMO.ATOMIC.V_SUPPLIER_LOT_QUALITY
+- term: Supplier Lot
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.RAW.RAW_MACHINE_COMPONENT_INSTALL
+    objectName: RAW_MACHINE_COMPONENT_INSTALL
+- term: Supplier Lot
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.RAW.RAW_SUPPLIER_LOT_RECEIPT
+    objectName: RAW_SUPPLIER_LOT_RECEIPT
+- term: Supplier Lot
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.RAW.RAW_WARRANTY_CLAIM
+    dimensionName: SUPPLIER_LOT_NO
+- term: Supplier Lot
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SUPPLIER_GOVERNED_SV
+- term: Supplier PPM
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SUPPLIER_SV
+- term: Supplier Recovery
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.REF_SUPPLIER_RECOVERY_TERMS
+    objectName: REF_SUPPLIER_RECOVERY_TERMS
+- term: Supplier Recovery
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.SUPPLIER_GOVERNED_SV
+- term: Supplier Recovery Rule
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.REF_SUPPLIER_RECOVERY_TERMS
+    objectName: REF_SUPPLIER_RECOVERY_TERMS
+- term: System Group
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.DIM_SYSTEM_GROUP
+    objectName: DIM_SYSTEM_GROUP
+- term: Telematics Fault
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.RAW.RAW_PRODUCT_LINK_FAULT
+    objectName: RAW_PRODUCT_LINK_FAULT
+- term: Total Exposure
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: TOTAL_EXPOSURE
+- term: Value to Customer
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.ATOMIC.REF_VALUE_OF_UPTIME
+    objectName: REF_VALUE_OF_UPTIME
+- term: Value to Customer
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: VALUE_TO_CUSTOMER
+- term: Warranty Claim
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: CAT_CQ_DEMO.RAW.RAW_WARRANTY_CLAIM
+    objectName: RAW_WARRANTY_CLAIM
+- term: Warranty Cost Population Rule
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.RAW.RAW_WARRANTY_CLAIM
+    dimensionName: CUSTOM_CVRG_CD
+- term: Warranty Cost to CAT
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: CAT_CQ_DEMO.RAW.RAW_WARRANTY_CLAIM
+    dimensionName: TOTAL_PAID
+- term: Warranty Cost to CAT
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: CAT_CQ_DEMO.SEMANTIC.CQ_GOVERNED_SV
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: WARRANTY_COST_TO_CAT

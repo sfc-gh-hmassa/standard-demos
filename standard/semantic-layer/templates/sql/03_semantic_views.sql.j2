@@ -1,0 +1,184 @@
+-- 03_semantic_views: four certified team views (each right for its team, wrong as a company answer)
+-- plus the two governed views generated from the ontology rules.
+{% set DB = snowflake.database %}
+USE WAREHOUSE {{ snowflake.warehouse }};
+
+-- Warranty team: counts claim rows (revisions) and sums TOTAL_CLAIM_AMT across all coverage
+CREATE OR REPLACE SEMANTIC VIEW {{ DB }}.SEMANTIC.WARRANTY_SV
+  TABLES (
+    claims AS {{ DB }}.RAW.RAW_WARRANTY_CLAIM COMMENT = 'Warranty claim records submitted by dealers',
+    units AS {{ DB }}.ATOMIC.DIM_UNIT PRIMARY KEY (SERIAL_NO) COMMENT = 'Unit master',
+    dealers AS {{ DB }}.ATOMIC.DIM_DEALER PRIMARY KEY (DEALER_CD) COMMENT = 'Dealer master',
+    failure_modes AS {{ DB }}.ATOMIC.DIM_FAILURE_MODE PRIMARY KEY (FAILURE_MODE_CD)
+  )
+  RELATIONSHIPS (
+    claims (DEALER_CD) REFERENCES dealers,
+    claims (FAILURE_MODE_CD) REFERENCES failure_modes,
+    claims (SERIAL_NO) REFERENCES units
+  )
+  DIMENSIONS (
+    claims.claim_no AS CLAIM_NO,
+    claims.failure_date AS FAILURE_DT,
+    claims.coverage_code AS COVERAGE_CD COMMENT = 'STD, EPP or SVC',
+    claims.system_group AS SYSTEM_GROUP_CD,
+    claims.supplier_lot AS SUPPLIER_LOT_NO,
+    units.model AS MODEL,
+    units.product_family AS PRODUCT_FAMILY,
+    units.build_facility AS BUILD_FACILITY_CD,
+    units.build_date AS BUILD_DT,
+    dealers.dealer_name AS NAME,
+    dealers.dealer_region AS GLOBAL_REGION,
+    failure_modes.failure_mode AS FAILURE_MODE_NAME
+  )
+  METRICS (
+    claims.warranty_cost AS SUM(TOTAL_CLAIM_AMT) COMMENT = 'Total warranty cost',
+    claims.claim_count AS COUNT(CLAIM_NO) COMMENT = 'Number of warranty claims',
+    claims.failure_count AS COUNT(CLAIM_NO) COMMENT = 'Number of failures'
+  )
+  COMMENT = 'Warranty / Quality Engineering team view. Certified for warranty reporting.';
+
+-- Dealer service team: keyed on engine serial and dealer customer code
+CREATE OR REPLACE SEMANTIC VIEW {{ DB }}.SEMANTIC.SERVICE_SV
+  TABLES (
+    service AS {{ DB }}.RAW.RAW_DEALER_SERVICE PRIMARY KEY (SERVICE_JOB_ID) COMMENT = 'Dealer service repair jobs',
+    dealers AS {{ DB }}.ATOMIC.DIM_DEALER PRIMARY KEY (DEALER_CD),
+    failure_modes AS {{ DB }}.ATOMIC.DIM_FAILURE_MODE PRIMARY KEY (FAILURE_MODE_CD)
+  )
+  RELATIONSHIPS (
+    service (DEALER_CD) REFERENCES dealers,
+    service (FAILURE_MODE_CD) REFERENCES failure_modes
+  )
+  DIMENSIONS (
+    service.engine_sn AS ENGINE_SN COMMENT = 'Unit identifier',
+    service.customer_code AS CUST_CD COMMENT = 'Customer identifier',
+    service.event_date AS EVENT_DATE,
+    service.repeat_repair AS REPEAT_REPAIR_FLAG,
+    service.job_story AS JOB_STORY_TXT,
+    dealers.dealer_name AS NAME,
+    dealers.dealer_region AS GLOBAL_REGION,
+    failure_modes.failure_mode AS FAILURE_MODE_NAME
+  )
+  METRICS (
+    service.service_events AS COUNT(SERVICE_JOB_ID),
+    service.units_affected AS COUNT(DISTINCT ENGINE_SN) COMMENT = 'Units affected',
+    service.customers_affected AS COUNT(DISTINCT CUST_CD) COMMENT = 'Customers affected',
+    service.downtime_hours AS SUM(DOWNTIME_HOURS),
+    service.labor_hours AS SUM(LABOR_HRS)
+  )
+  COMMENT = 'Dealer Service team view. Certified for dealer service reporting.';
+
+-- Telematics team: one row per day a fault is active
+CREATE OR REPLACE SEMANTIC VIEW {{ DB }}.SEMANTIC.TELEMATICS_SV
+  TABLES (
+    faults AS {{ DB }}.RAW.RAW_TELEMATICS_FAULT COMMENT = 'Connected-unit daily fault records',
+    units AS {{ DB }}.ATOMIC.DIM_UNIT PRIMARY KEY (SERIAL_NO),
+    failure_modes AS {{ DB }}.ATOMIC.DIM_FAILURE_MODE PRIMARY KEY (FAILURE_MODE_CD)
+  )
+  RELATIONSHIPS (
+    faults (FAILURE_MODE_CD) REFERENCES failure_modes,
+    faults (SERIAL_NO) REFERENCES units
+  )
+  DIMENSIONS (
+    faults.fault_date AS FAULT_DATE,
+    faults.fault_code AS FAULT_CD,
+    units.model AS MODEL,
+    units.build_facility AS BUILD_FACILITY_CD,
+    units.build_date AS BUILD_DT,
+    units.dealer_code AS DEALER_CD,
+    failure_modes.failure_mode AS FAILURE_MODE_NAME
+  )
+  METRICS (
+    faults.failures AS SUM(FAULT_COUNT) COMMENT = 'Number of failures detected',
+    faults.units_with_faults AS COUNT(DISTINCT SERIAL_NO),
+    units.fleet_size AS COUNT(DISTINCT units.SERIAL_NO)
+  )
+  COMMENT = 'Connected Fleet / telematics team view. Certified for telematics reporting.';
+
+-- Supplier quality team: incoming inspection only
+CREATE OR REPLACE SEMANTIC VIEW {{ DB }}.SEMANTIC.SUPPLIER_SV
+  TABLES (
+    insp AS {{ DB }}.RAW.RAW_INCOMING_INSPECTION PRIMARY KEY (SUPPLIER_LOT_NO) COMMENT = 'Incoming inspection by lot',
+    sup AS {{ DB }}.ATOMIC.DIM_SUPPLIER PRIMARY KEY (SUPPLIER_ID) COMMENT = 'Suppliers',
+    scar AS {{ DB }}.RAW.RAW_SCAR PRIMARY KEY (SCAR_ID) COMMENT = 'Supplier corrective actions'
+  )
+  RELATIONSHIPS (
+    insp_sup AS insp (SUPPLIER_ID) REFERENCES sup,
+    scar_sup AS scar (SUPPLIER_ID) REFERENCES sup
+  )
+  DIMENSIONS (
+    insp.supplier_lot_no AS insp.SUPPLIER_LOT_NO COMMENT = 'Supplier lot number',
+    insp.part_no AS insp.PART_NO COMMENT = 'Part number',
+    sup.supplier_name AS sup.SUPPLIER_NAME COMMENT = 'Supplier name',
+    sup.supplier_id AS sup.SUPPLIER_ID COMMENT = 'Supplier ID',
+    sup.commodity AS sup.COMMODITY COMMENT = 'Commodity',
+    scar.scar_status AS scar.STATUS COMMENT = 'SCAR status'
+  )
+  METRICS (
+    insp.units_inspected AS SUM(insp.QTY_INSPECTED),
+    insp.units_rejected AS SUM(insp.QTY_REJECTED),
+    insp.supplier_ppm AS 1000000 * insp.units_rejected / NULLIF(insp.units_inspected,0) COMMENT = 'Supplier PPM: rejected parts per million inspected',
+    scar.scar_count AS COUNT(scar.SCAR_ID)
+  )
+  COMMENT = 'Supplier Quality team view: incoming inspection PPM and SCARs by supplier and lot';
+
+-- Governed: quality events with every rule applied
+CREATE OR REPLACE SEMANTIC VIEW {{ DB }}.SEMANTIC.QUALITY_GOVERNED_SV
+  TABLES (
+    events AS {{ DB }}.ATOMIC.V_QUALITY_EVENT_ENRICHED COMMENT = 'Governed quality events: one per unit + failure mode + 60-day window',
+    cohorts AS {{ DB }}.ATOMIC.V_COHORT_FAILURE_RATE COMMENT = 'Failure rate inputs by model, failure mode and build cohort'
+  )
+  DIMENSIONS (
+    events.model AS MODEL,
+    events.product_family AS PRODUCT_FAMILY,
+    events.failure_mode_code AS FAILURE_MODE_CD,
+    events.failure_mode AS FAILURE_MODE_NAME,
+    events.system_group AS SYSTEM_GROUP_CD,
+    events.safety_implicated AS SAFETY_IMPLICATED COMMENT = 'TRUE for safety-gated failure modes ({{ failure_modes | selectattr("safety") | map(attribute="name") | join(", ") }})',
+    events.sif_potential AS SIF_POTENTIAL_FLAG,
+    events.build_facility AS BUILD_FACILITY_CD,
+    events.build_quarter AS BUILD_QUARTER,
+    events.end_market AS END_MARKET_CD,
+    events.account_archetype AS ACCOUNT_ARCHETYPE,
+    events.cpi_covered AS CPI_COVERED COMMENT = 'TRUE when a field campaign (CPI) already covers this model + failure mode',
+    events.event_date AS EVENT_DATE,
+    cohorts.cohort_model AS MODEL,
+    cohorts.cohort_facility AS BUILD_FACILITY_CD,
+    cohorts.cohort_build_quarter AS BUILD_QUARTER,
+    cohorts.cohort_failure_mode AS FAILURE_MODE_NAME
+  )
+  METRICS (
+    events.quality_events AS COUNT(SERIAL_NO) COMMENT = 'Governed Failure Count: real failures, each counted once',
+    events.units_affected AS COUNT(DISTINCT SERIAL_NO) COMMENT = 'Distinct units (SERIAL_NO)',
+    events.customers_affected AS COUNT(DISTINCT CUST_ID) COMMENT = 'Distinct customers (CUST_ID)',
+    events.warranty_cost_to_company AS SUM(WARRANTY_COST_TO_COMPANY_USD) COMMENT = 'Warranty cost paid by {{ company.short }}: final revision TOTAL_PAID, standard coverage only',
+    events.value_to_customer AS SUM(VALUE_TO_CUSTOMER_USD) COMMENT = 'Cost to customer: downtime hours x value of uptime for the end market',
+    events.total_exposure AS events.warranty_cost_to_company + events.value_to_customer COMMENT = 'Warranty cost to {{ company.short }} + value to customer',
+    events.downtime_hours AS SUM(DOWNTIME_HOURS),
+    events.repeat_repair_rate AS AVG(IFF(REPEAT_REPAIR_FLAG,1,0)),
+    cohorts.cohort_quality_events AS SUM(QUALITY_EVENTS),
+    cohorts.units_in_field AS SUM(UNITS_IN_FIELD) COMMENT = 'Units in the field (filter to one failure mode)',
+    cohorts.failure_rate_per_1k AS 1000 * cohorts.cohort_quality_events / NULLIF(cohorts.units_in_field,0) COMMENT = 'Governed failure rate per 1,000 units in the field; filter to one failure mode'
+  )
+  COMMENT = 'Governed {{ company.name }} product quality view, generated from the ontology rules (dedup, identity, warranty population, value to customer).';
+
+-- Governed: supplier lot field quality, recovery and containment
+CREATE OR REPLACE SEMANTIC VIEW {{ DB }}.SEMANTIC.SUPPLIER_GOVERNED_SV
+  TABLES (
+    lots AS {{ DB }}.ATOMIC.V_SUPPLIER_LOT_QUALITY PRIMARY KEY (SUPPLIER_LOT_NO) COMMENT = 'Governed supplier lot field quality',
+    cont AS {{ DB }}.ATOMIC.V_LOT_CONTAINMENT PRIMARY KEY (SERIAL_NO, PART_NO) COMMENT = 'Units to contain'
+  )
+  DIMENSIONS (
+    lots.supplier_lot_no AS lots.SUPPLIER_LOT_NO, lots.supplier_name AS lots.SUPPLIER_NAME, lots.supplier_id AS lots.SUPPLIER_ID,
+    lots.part_no AS lots.PART_NO, lots.part_desc AS lots.PART_DESC, lots.system_group AS lots.SYSTEM_GROUP_CD, lots.scar_status AS lots.SCAR_STATUS,
+    cont.containment_lot AS cont.SUPPLIER_LOT_NO, cont.model AS cont.MODEL
+  )
+  METRICS (
+    lots.units_installed AS SUM(lots.UNITS_INSTALLED),
+    lots.field_quality_events AS SUM(lots.FIELD_QUALITY_EVENTS),
+    lots.field_failure_rate_per_1k AS 1000 * lots.field_quality_events / NULLIF(lots.units_installed,0) COMMENT = 'Governed supplier quality: field failures per 1K installed units',
+    lots.warranty_cost_to_company AS SUM(lots.WARRANTY_COST_TO_COMPANY_USD),
+    lots.supplier_recovery AS SUM(lots.SUPPLIER_RECOVERY_USD) COMMENT = 'Contracted recovery from the supplier',
+    lots.incoming_ppm AS AVG(lots.INCOMING_PPM) COMMENT = 'Incoming inspection PPM (reference only)',
+    cont.units_to_contain AS COUNT(DISTINCT cont.SERIAL_NO)
+  )
+  COMMENT = 'Governed supplier quality: field failure rate by supplier lot, supplier recovery and lot containment';

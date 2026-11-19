@@ -1,0 +1,14 @@
+-- 00_setup: database, schemas, warehouse and stage for {{ company.name }} (run as {{ snowflake.role }})
+{% set DB = snowflake.database %}
+CREATE WAREHOUSE IF NOT EXISTS {{ snowflake.warehouse }} WAREHOUSE_SIZE = {{ snowflake.warehouse_size }} AUTO_SUSPEND = 60 AUTO_RESUME = TRUE INITIALLY_SUSPENDED = TRUE
+  COMMENT = '{{ company.name }} semantic layer demo';
+USE WAREHOUSE {{ snowflake.warehouse }};
+CREATE DATABASE IF NOT EXISTS {{ DB }} COMMENT = '{{ company.name }} semantic layer demo (synthetic data)';
+CREATE SCHEMA IF NOT EXISTS {{ DB }}.RAW COMMENT = 'Source-system tables as each team lands them';
+CREATE SCHEMA IF NOT EXISTS {{ DB }}.ATOMIC COMMENT = 'Conformed dimensions, facts, reference data and governed views';
+CREATE SCHEMA IF NOT EXISTS {{ DB }}.SEMANTIC COMMENT = 'Team and governed semantic views';
+CREATE SCHEMA IF NOT EXISTS {{ DB }}.DOCS COMMENT = 'Rules documents the ontology was built from';
+CREATE SCHEMA IF NOT EXISTS {{ DB }}.AGENTS COMMENT = 'Before / after / Sense agents and the eval questions';
+CREATE SCHEMA IF NOT EXISTS {{ DB }}.CORTEX_SENSE COMMENT = 'Cortex Sense context';
+CREATE STAGE IF NOT EXISTS {{ DB }}.DOCS.ONTOLOGY_SRC DIRECTORY = (ENABLE = TRUE) ENCRYPTION = (TYPE = 'SNOWFLAKE_SSE')
+  COMMENT = 'Source documents for the Business Ontology and Cortex Sense';

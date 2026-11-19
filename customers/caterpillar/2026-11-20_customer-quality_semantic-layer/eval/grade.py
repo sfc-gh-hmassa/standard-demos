@@ -1,5 +1,5 @@
 import json,re,sys,collections
-A=json.load(open('/Users/hmassa/cat_customer_quality_demo/eval/answers.json'))
+A=json.load(open(__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)),'answers.json')))
 # NORMALIZE unicode hyphens
 def _n(t): return t.replace('\u2011','-').replace('\u2010','-').replace('\u2013','-')
 def has(t,*pats):

@@ -1,0 +1,199 @@
+-- 01_data: synthetic {{ company.name }} data with the planted problems every team view trips over.
+--
+-- Deterministic: no RANDOM(); values come from HASH() so every deploy produces the same data.
+-- Planted problems (each one is a rule the ontology must hold):
+--   GRAIN      warranty keeps every claim revision as a row; telematics logs one row per day a fault is active
+--   IDENTITY   dealer service keys on ENGINE_SN (repowered units have two); customers have one CUST_CD per dealer
+--   POPULATION warranty cost to {{ company.short }} = TOTAL_PAID on the final revision of STD coverage only
+--   SAFETY     {{ failure_modes | selectattr('safety') | map(attribute='name') | join(' and ') }} are low cost but safety-implicated
+--   HOLDOUT    {{ cpi.model }} / {{ cpi.fm }} is already covered by field campaign {{ cpi.number }}
+--   HERO       {{ hero.model }} built at {{ hero.facility }} in the {{ hero.quarter }} quarter get extra {{ hero.fm }} failures
+--              (supplier lot {{ bad_lot.lot }}, which passed incoming inspection)
+{% set DB = snowflake.database %}
+{% set fm_codes = failure_modes | map(attribute='cd') | list %}
+USE WAREHOUSE {{ snowflake.warehouse }};
+USE SCHEMA {{ DB }}.ATOMIC;
+
+CREATE OR REPLACE TABLE DIM_MODEL (MODEL_KEY NUMBER, MODEL STRING, PRODUCT_FAMILY STRING, SN_PREFIX STRING)
+  COMMENT = 'Product models and families' AS
+SELECT * FROM VALUES
+{% for m in models %}  ({{ loop.index }}, '{{ m.code }}', '{{ m.family }}', '{{ m.sn }}'){{ ',' if not loop.last }}
+{% endfor %};
+
+CREATE OR REPLACE TABLE DIM_FAILURE_MODE (FAILURE_MODE_CD STRING, FAILURE_MODE_NAME STRING)
+  COMMENT = 'Failure modes' AS
+SELECT * FROM VALUES
+{% for f in failure_modes %}  ('{{ f.cd }}', '{{ f.name }}'){{ ',' if not loop.last }}
+{% endfor %};
+
+CREATE OR REPLACE TABLE DIM_SYSTEM_GROUP (SYSTEM_GROUP_CD STRING, SYSTEM_GROUP_NAME STRING)
+  COMMENT = 'System groups' AS
+SELECT * FROM VALUES
+{% for k, v in system_groups.items() %}  ('{{ k }}', '{{ v }}'){{ ',' if not loop.last }}
+{% endfor %};
+
+CREATE OR REPLACE TABLE MAP_QUALITY_DIMENSION (SYSTEM_GROUP_CD STRING, FAILURE_MODE_CD STRING, QUALITY_DIMENSION_CD STRING, SAFETY_IMPLICATED BOOLEAN)
+  COMMENT = 'Safety gate source of truth: which failure modes are safety-implicated' AS
+SELECT * FROM VALUES
+{% for f in failure_modes %}  ('{{ f.sys }}', '{{ f.cd }}', '{{ f.dim }}', {{ 'TRUE' if f.safety else 'FALSE' }}){{ ',' if not loop.last }}
+{% endfor %};
+
+CREATE OR REPLACE TABLE REF_VALUE_OF_UPTIME (END_MARKET_CD STRING, USD_PER_HOUR NUMBER)
+  COMMENT = 'Value of one hour of uptime to the customer, by end market' AS
+SELECT * FROM VALUES
+{% for e in end_markets %}  ('{{ e.cd }}', {{ e.usd_per_hour }}){{ ',' if not loop.last }}
+{% endfor %};
+
+CREATE OR REPLACE TABLE REF_ACCOUNT_ARCHETYPE (ARCHETYPE STRING, ARCHETYPE_RANK NUMBER, QUALITY_DEFINITION_CD STRING, QUALITY_DEFINITION STRING, PRIMARY_METRIC STRING)
+  COMMENT = 'Customer archetypes: what quality means to each kind of customer' AS
+SELECT * FROM VALUES
+{% for a in archetypes %}  ('{{ a.code }}', {{ a.rank }}, '{{ a.def_cd }}', '{{ a.definition }}', '{{ a.metric }}'){{ ',' if not loop.last }}
+{% endfor %};
+
+CREATE OR REPLACE TABLE REF_CPI_HOLDOUT (CPI_NUMBER STRING, MODEL STRING, FAILURE_MODE_CD STRING, DESCRIPTION STRING)
+  COMMENT = 'Issues already covered by a field campaign (CPI): exclude from emerging-issue escalation' AS
+SELECT * FROM VALUES ('{{ cpi.number }}', '{{ cpi.model }}', '{{ cpi.fm }}', '{{ cpi.description }}');
+
+CREATE OR REPLACE TABLE DIM_DEALER COMMENT = 'Dealers' AS
+SELECT SEQ4()+1 DEALER_KEY, 'D'||LPAD(SEQ4()+1,3,'0') DEALER_CD,
+  ARRAY_CONSTRUCT({% for d in dealer_names %}'{{ d }}'{{ ',' if not loop.last }}{% endfor %})[MOD(SEQ4(),{{ dealer_names|length }})]::STRING||' Branch '||(SEQ4()+1) NAME,
+  ARRAY_CONSTRUCT({% for r in regions %}'{{ r }}'{{ ',' if not loop.last }}{% endfor %})[MOD(SEQ4(),{{ regions|length }})]::STRING GLOBAL_REGION
+FROM TABLE(GENERATOR(ROWCOUNT=>{{ data.dealers }}));
+
+CREATE OR REPLACE TABLE DIM_CUSTOMER COMMENT = 'Enterprise customers (CUST_ID)' AS
+SELECT SEQ4()+1 CUSTOMER_KEY, 'CID'||LPAD(SEQ4()+1,6,'0') CUST_ID, 'Customer '||(SEQ4()+1) NAME,
+  ARRAY_CONSTRUCT({% for e in end_markets %}'{{ e.cd }}'{{ ',' if not loop.last }}{% endfor %})[MOD(SEQ4(),{{ end_markets|length }})]::STRING END_MARKET_CD,
+  ARRAY_CONSTRUCT({% for a in archetypes %}'{{ a.code }}'{{ ',' if not loop.last }}{% endfor %})[MOD(SEQ4(),{{ archetypes|length }})]::STRING ACCOUNT_ARCHETYPE,
+  ARRAY_CONSTRUCT({% for r in regions %}'{{ r }}'{{ ',' if not loop.last }}{% endfor %})[MOD(SEQ4(),{{ regions|length }})]::STRING GLOBAL_REGION
+FROM TABLE(GENERATOR(ROWCOUNT=>{{ data.customers }}));
+
+CREATE OR REPLACE TABLE DIM_UNIT COMMENT = 'Unit master: one row per {{ company.short }} unit, identified by SERIAL_NO' AS
+WITH g AS (SELECT SEQ4()+1 k FROM TABLE(GENERATOR(ROWCOUNT=>{{ data.units }})))
+SELECT k UNIT_KEY, m.MODEL, m.PRODUCT_FAMILY, m.SN_PREFIX||LPAD(k,5,'0') SERIAL_NO, 'ENG'||LPAD(k,6,'0') ENGINE_SN,
+  -- facility uses FLOOR(k/7) so it is independent of the model (k mod n); otherwise some model x facility cohorts are empty
+  ARRAY_CONSTRUCT({% for f in facilities %}'{{ f }}'{{ ',' if not loop.last }}{% endfor %})[MOD(FLOOR(k/7),{{ facilities|length }})]::STRING BUILD_FACILITY_CD,
+  DATEADD(day, MOD(k*37,{{ data.build_days }}), '{{ data.build_start }}')::DATE BUILD_DT,
+  'CID'||LPAD(1+MOD(k*13,{{ data.customers }}),6,'0') CUST_ID,
+  'D'||LPAD(1+MOD(k,{{ data.dealers }}),3,'0') DEALER_CD,
+  36 WARRANTY_MONTHS,
+  MOD(k,{{ data.epp_every }})=0 EPP_FLAG,
+  MOD(k,{{ data.service_contract_every }})=0 SERVICE_CONTRACT_FLAG
+FROM g JOIN DIM_MODEL m ON m.MODEL_KEY = 1+MOD(g.k,{{ models|length }});
+
+-- IDENTITY: each customer has two dealer-specific customer codes at every dealer that serves its units
+CREATE OR REPLACE TABLE XREF_CUST_CD COMMENT = 'Dealer-specific customer codes (CUST_CD) mapped to the enterprise CUST_ID' AS
+SELECT p.CUST_ID, p.DEALER_CD, p.DEALER_CD||'-'||REPLACE(p.CUST_ID,'CID','')||'-'||n.n CUST_CD, n.n CODE_SEQ
+FROM (SELECT DISTINCT CUST_ID, DEALER_CD FROM DIM_UNIT) p
+CROSS JOIN (SELECT SEQ4()+1 n FROM TABLE(GENERATOR(ROWCOUNT=>2))) n;
+
+-- IDENTITY: repowered units carry a second ENGINE_SN
+CREATE OR REPLACE TABLE XREF_SERIAL_NUMBER COMMENT = 'Engine serial numbers mapped to the unit SERIAL_NO (repowered units have two)' AS
+SELECT SERIAL_NO, ENGINE_SN, 'ORIGINAL' SN_STATUS FROM DIM_UNIT
+UNION ALL
+SELECT SERIAL_NO, 'ENR'||LPAD(UNIT_KEY,6,'0'), 'REPOWER' FROM DIM_UNIT WHERE MOD(UNIT_KEY,{{ data.repower_every }})=0;
+
+CREATE OR REPLACE TABLE DIM_COMPONENT (PART_NO STRING, PART_DESC STRING, SYSTEM_GROUP_CD STRING, SUPPLIER_ID STRING)
+  COMMENT = 'Parts installed on each unit, one per system group, with their supplier' AS
+SELECT * FROM VALUES
+{% for p in parts %}  ('{{ p.part }}', '{{ p.desc }}', '{{ p.sys }}', '{{ p.supplier }}'){{ ',' if not loop.last }}
+{% endfor %};
+
+-- ------------------------------------------------------------ raw sources
+USE SCHEMA {{ DB }}.RAW;
+
+-- The answer key: one row per real failure. Excluded from Cortex Sense and never given to an agent.
+CREATE OR REPLACE TABLE _TRUE_FAILURES COMMENT = 'Answer key: one row per real failure (do not expose to agents)' AS
+WITH g AS (SELECT SEQ4()+1 f FROM TABLE(GENERATOR(ROWCOUNT=>{{ data.true_failures }})))
+SELECT f FAILURE_ID, u.UNIT_KEY, u.SERIAL_NO, u.ENGINE_SN, u.MODEL, u.BUILD_FACILITY_CD, u.BUILD_DT, u.DEALER_CD, u.CUST_ID,
+  u.EPP_FLAG, u.SERVICE_CONTRACT_FLAG,
+  CASE WHEN u.MODEL='{{ hero.model }}' AND u.BUILD_FACILITY_CD='{{ hero.facility }}' AND DATE_TRUNC(quarter,u.BUILD_DT)='{{ hero.quarter }}' AND MOD(f,2)=0 THEN '{{ hero.fm }}'
+       ELSE ARRAY_CONSTRUCT({% for c in fm_codes %}'{{ c }}'{{ ',' if not loop.last }}{% endfor %})[MOD(ABS(HASH(f,'fm')),{{ fm_codes|length }})]::STRING END FAILURE_MODE_CD,  -- hash, not f*k: arithmetic keys correlate with the unit's model
+  DATEADD(day, 30+MOD(f*11,500), u.BUILD_DT)::DATE FAILURE_DT
+FROM g JOIN {{ DB }}.ATOMIC.DIM_UNIT u ON u.UNIT_KEY = 1+MOD(g.f*17,{{ data.units }});
+
+-- Hero spike: extra failures on the hero cohort so the bad lot stands out
+INSERT INTO _TRUE_FAILURES
+SELECT {{ data.true_failures }}+ROW_NUMBER() OVER (ORDER BY u.UNIT_KEY), u.UNIT_KEY, u.SERIAL_NO, u.ENGINE_SN, u.MODEL, u.BUILD_FACILITY_CD, u.BUILD_DT,
+  u.DEALER_CD, u.CUST_ID, u.EPP_FLAG, u.SERVICE_CONTRACT_FLAG, '{{ hero.fm }}', DATEADD(day, 45+MOD(u.UNIT_KEY*13,300), u.BUILD_DT)::DATE
+FROM {{ DB }}.ATOMIC.DIM_UNIT u
+WHERE u.MODEL='{{ hero.model }}' AND u.BUILD_FACILITY_CD='{{ hero.facility }}' AND DATE_TRUNC(quarter,u.BUILD_DT)='{{ hero.quarter }}' AND MOD(u.UNIT_KEY,5)<3;
+
+-- Which supplier lot is installed on each unit, per part (lot = part x build facility x build quarter)
+CREATE OR REPLACE TABLE RAW_UNIT_COMPONENT_INSTALL
+  COMMENT = 'As-built component installs: one row per unit and part, with the supplier lot installed at the factory' AS
+WITH lotkeys AS (
+  SELECT p.PART_NO, b.BUILD_FACILITY_CD, b.BQ, DENSE_RANK() OVER (ORDER BY p.PART_NO, b.BUILD_FACILITY_CD, b.BQ) rk
+  FROM {{ DB }}.ATOMIC.DIM_COMPONENT p
+  CROSS JOIN (SELECT DISTINCT BUILD_FACILITY_CD, DATE_TRUNC(quarter, BUILD_DT) BQ FROM {{ DB }}.ATOMIC.DIM_UNIT) b)
+SELECT u.SERIAL_NO, p.PART_NO, p.PART_DESC, p.SYSTEM_GROUP_CD, p.SUPPLIER_ID,
+  CASE WHEN p.PART_NO='{{ bad_lot.part }}' AND u.BUILD_FACILITY_CD='{{ hero.facility }}' AND DATE_TRUNC(quarter,u.BUILD_DT)='{{ hero.quarter }}' THEN '{{ bad_lot.lot }}'
+       ELSE 'L-'||TO_CHAR(3000+k.rk) END SUPPLIER_LOT_NO,
+  u.BUILD_DT INSTALL_DT
+FROM {{ DB }}.ATOMIC.DIM_UNIT u
+CROSS JOIN {{ DB }}.ATOMIC.DIM_COMPONENT p
+JOIN lotkeys k ON k.PART_NO=p.PART_NO AND k.BUILD_FACILITY_CD=u.BUILD_FACILITY_CD AND k.BQ=DATE_TRUNC(quarter,u.BUILD_DT);
+
+-- Warranty: GRAIN (1-3 revisions per claim) + POPULATION (EPP and service-contract coverage are not {{ company.short }} cost)
+CREATE OR REPLACE TABLE RAW_WARRANTY_CLAIM COMMENT = 'Warranty claim records submitted by dealers; every revision is a row' AS
+WITH base AS (
+  SELECT t.*, q.SYSTEM_GROUP_CD, i.SUPPLIER_LOT_NO,
+    ROUND(CASE t.FAILURE_MODE_CD {% for f in failure_modes %}WHEN '{{ f.cd }}' THEN {{ f.cost }} {% endfor %}END
+          * (0.7+0.6*MOD(ABS(HASH(t.FAILURE_ID)),1000)/1000.0),0) AMT
+  FROM _TRUE_FAILURES t
+  JOIN {{ DB }}.ATOMIC.MAP_QUALITY_DIMENSION q USING (FAILURE_MODE_CD)
+  LEFT JOIN RAW_UNIT_COMPONENT_INSTALL i ON i.SERIAL_NO=t.SERIAL_NO AND i.SYSTEM_GROUP_CD=q.SYSTEM_GROUP_CD
+  WHERE MOD(t.FAILURE_ID,10) < 7)
+SELECT 'WC'||LPAD(FAILURE_ID,7,'0') CLAIM_NO, r.REV CLAIM_REV, SERIAL_NO, DEALER_CD, FAILURE_DT,
+  DATEADD(day,5+r.REV*9,FAILURE_DT) CLAIM_DT, SYSTEM_GROUP_CD, FAILURE_MODE_CD, SUPPLIER_LOT_NO,
+  AMT TOTAL_CLAIM_AMT,
+  CASE WHEN r.REV = 1+MOD(FAILURE_ID,3) THEN ROUND(AMT*0.85,0) ELSE 0 END TOTAL_PAID,
+  CASE WHEN EPP_FLAG THEN 'EPP' WHEN SERVICE_CONTRACT_FLAG THEN 'SVC' ELSE 'STD' END COVERAGE_CD,
+  DATEDIFF(month, BUILD_DT, FAILURE_DT) MONTHS_IN_SERVICE
+FROM base JOIN (SELECT SEQ4()+1 REV FROM TABLE(GENERATOR(ROWCOUNT=>3))) r ON r.REV <= 1+MOD(FAILURE_ID,3);
+
+-- Dealer service: IDENTITY (ENGINE_SN, and repowered units show the new engine; dealer-specific CUST_CD)
+CREATE OR REPLACE TABLE RAW_DEALER_SERVICE COMMENT = 'Dealer service repair jobs, keyed on engine serial and dealer customer code' AS
+SELECT 'S'||LPAD(t.FAILURE_ID,7,'0') SERVICE_JOB_ID,
+  COALESCE(x.ENGINE_SN, t.ENGINE_SN) ENGINE_SN, t.DEALER_CD, x2.CUST_CD,
+  DATEADD(day,2,t.FAILURE_DT) EVENT_DATE, t.FAILURE_MODE_CD,
+  ROUND(4+30*MOD(ABS(HASH(t.FAILURE_ID,'labor')),1000)/1000.0,1) LABOR_HRS,
+  ROUND(8+90*MOD(ABS(HASH(t.FAILURE_ID,'down')),1000)/1000.0,1) DOWNTIME_HOURS,
+  MOD(t.FAILURE_ID,9)=0 REPEAT_REPAIR_FLAG,
+  'Customer reported '||fm.FAILURE_MODE_NAME||'. Dealer inspected, replaced component, returned to service.' JOB_STORY_TXT
+FROM _TRUE_FAILURES t
+JOIN {{ DB }}.ATOMIC.DIM_FAILURE_MODE fm USING (FAILURE_MODE_CD)
+LEFT JOIN {{ DB }}.ATOMIC.XREF_SERIAL_NUMBER x ON x.SERIAL_NO=t.SERIAL_NO AND x.SN_STATUS='REPOWER' AND t.FAILURE_DT > DATEADD(month,18,t.BUILD_DT)
+LEFT JOIN {{ DB }}.ATOMIC.XREF_CUST_CD x2
+  ON x2.CUST_ID=t.CUST_ID AND x2.DEALER_CD=t.DEALER_CD AND x2.CODE_SEQ=1+MOD(t.FAILURE_ID,2)   -- jobs alternate between the two codes
+WHERE MOD(t.FAILURE_ID,10) < 9;
+
+-- Telematics: GRAIN (one row per day a fault is active, 1-6 rows per real failure)
+CREATE OR REPLACE TABLE RAW_TELEMATICS_FAULT COMMENT = 'Connected-unit daily fault records: one row per day a fault is active' AS
+SELECT t.SERIAL_NO, DATEADD(day,-d.d,t.FAILURE_DT) FAULT_DATE, 'FC-'||t.FAILURE_MODE_CD FAULT_CD, t.FAILURE_MODE_CD, 1 FAULT_COUNT
+FROM _TRUE_FAILURES t
+JOIN (SELECT SEQ4() d FROM TABLE(GENERATOR(ROWCOUNT=>6))) d ON d.d < 1+MOD(t.FAILURE_ID,6)
+WHERE MOD(t.FAILURE_ID,10) < 6;
+
+-- Safety incidents: low cost, high severity
+CREATE OR REPLACE TABLE RAW_SAFETY_INCIDENT COMMENT = 'Safety incidents' AS
+SELECT 'SI'||LPAD(FAILURE_ID,6,'0') INCIDENT_ID, SERIAL_NO, FAILURE_DT INCIDENT_DT, FAILURE_MODE_CD,
+  MOD(FAILURE_ID,4)=0 INJURY_FLAG, TRUE SIF_POTENTIAL_FLAG
+FROM _TRUE_FAILURES
+WHERE FAILURE_MODE_CD IN ({% for f in failure_modes if f.safety %}'{{ f.cd }}'{{ ',' if not loop.last }}{% endfor %}) AND MOD(FAILURE_ID,6)=0;
+
+-- ------------------------------------------------------------ atomic fact (duplicates kept, like most enterprise fact tables)
+USE SCHEMA {{ DB }}.ATOMIC;
+CREATE OR REPLACE TABLE FACT_QUALITY_EVENT COMMENT = 'Quality event records from every source system; duplicates and revisions kept' AS
+SELECT 'WARRANTY' SOURCE_SYSTEM, CLAIM_NO||'-'||CLAIM_REV SOURCE_EVENT_ID, SERIAL_NO, NULL::STRING ENGINE_SN, FAILURE_DT EVENT_DATE,
+       FAILURE_MODE_CD, TOTAL_CLAIM_AMT CLAIM_AMT_USD, TOTAL_PAID PAID_AMT_USD, COVERAGE_CD, NULL::FLOAT DOWNTIME_HOURS,
+       FALSE SIF_POTENTIAL_FLAG, FALSE REPEAT_REPAIR_FLAG
+  FROM {{ DB }}.RAW.RAW_WARRANTY_CLAIM
+UNION ALL
+SELECT 'DEALER_SERVICE', SERVICE_JOB_ID, NULL, ENGINE_SN, EVENT_DATE, FAILURE_MODE_CD, NULL, NULL, NULL, DOWNTIME_HOURS, FALSE, REPEAT_REPAIR_FLAG
+  FROM {{ DB }}.RAW.RAW_DEALER_SERVICE
+UNION ALL
+SELECT 'TELEMATICS', SERIAL_NO||'-'||FAULT_DATE, SERIAL_NO, NULL, FAULT_DATE, FAILURE_MODE_CD, NULL, NULL, NULL, NULL, FALSE, FALSE
+  FROM {{ DB }}.RAW.RAW_TELEMATICS_FAULT
+UNION ALL
+SELECT 'SAFETY', INCIDENT_ID, SERIAL_NO, NULL, INCIDENT_DT, FAILURE_MODE_CD, NULL, NULL, NULL, NULL, SIF_POTENTIAL_FLAG, FALSE
+  FROM {{ DB }}.RAW.RAW_SAFETY_INCIDENT;

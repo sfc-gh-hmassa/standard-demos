@@ -1,5 +1,5 @@
 #!/bin/bash
-cd /Users/hmassa/cat_customer_quality_demo/eval
+cd "$(dirname "$0")"
 while IFS=$'\t' read -r id q; do
   for ag in before after; do
     f=runs/${ag}_$(printf %02d $id).raw.json

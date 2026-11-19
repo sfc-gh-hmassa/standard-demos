@@ -2,7 +2,7 @@
 import json, subprocess, sys, os, concurrent.futures as cf
 
 CONN = "haleyconnect"
-OUT = "/Users/hmassa/cat_customer_quality_demo/eval/runs"
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runs")
 os.makedirs(OUT, exist_ok=True)
 AGENTS = {"before": "CAT_CQ_DEMO.AGENTS.CQ_AGENT_BEFORE", "after": "CAT_CQ_DEMO.AGENTS.CQ_AGENT_AFTER"}
 PRE = ""

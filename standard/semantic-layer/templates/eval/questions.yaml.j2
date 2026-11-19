@@ -1,0 +1,155 @@
+# Eval questions. truth_sql returns the ground truth (computed with the governed rules, never shown to agents).
+# check.type: number (exact integer), money (within 1%), text (every regex in patterns must match).
+# Patterns and question text may use {truth} and {q_value}; q_sql fills {q_value} in the question.
+# lead: how many leading characters of the answer are graded (the direct answer must come first).
+{% set DB = snowflake.database %}
+{% set fm1 = failure_modes[0] %}
+{% set safety = failure_modes | selectattr('safety') | list %}
+{% set cpi_fm = (failure_modes | selectattr('cd','equalto',cpi.fm) | first) %}
+{% set bad_part = (parts | selectattr('part','equalto',bad_lot.part) | first) %}
+{% set gov = DB ~ '.ATOMIC.V_QUALITY_EVENT_ENRICHED' %}
+questions:
+- id: 1
+  category: rule
+  question: How many {{ fm1.name | lower }} failures has the {{ hero.model }} fleet had?
+  truth_sql: SELECT COUNT(*) FROM {{ gov }} WHERE MODEL='{{ hero.model }}' AND FAILURE_MODE_CD='{{ fm1.cd }}'
+  check: {type: number}
+- id: 2
+  category: rule
+  question: What is {{ company.name }}'s warranty cost for {{ fm1.name | lower }} failures (all models)?
+  truth_sql: SELECT SUM(TOTAL_PAID) FROM {{ DB }}.RAW.RAW_WARRANTY_CLAIM WHERE COVERAGE_CD='STD' AND FAILURE_MODE_CD='{{ fm1.cd }}'
+  check: {type: money}
+- id: 3
+  category: rule
+  question: How many distinct units had a dealer service event?
+  truth_sql: SELECT COUNT(DISTINCT x.SERIAL_NO) FROM {{ DB }}.RAW.RAW_DEALER_SERVICE s JOIN {{ DB }}.ATOMIC.XREF_SERIAL_NUMBER x ON x.ENGINE_SN=s.ENGINE_SN
+  check: {type: number}
+- id: 4
+  category: rule
+  question: How many unique customers had a {{ safety[0].name | lower }} service event?
+  truth_sql: SELECT COUNT(DISTINCT x.CUST_ID) FROM {{ DB }}.RAW.RAW_DEALER_SERVICE s JOIN {{ DB }}.ATOMIC.XREF_CUST_CD x ON x.CUST_CD=s.CUST_CD WHERE s.FAILURE_MODE_CD='{{ safety[0].cd }}'
+  check: {type: number}
+- id: 5
+  category: rule
+  question: Which {{ hero.model }} build cohort (facility and build quarter) has the highest {{ fm1.name | lower }} failure rate?
+  truth_sql: SELECT BUILD_FACILITY_CD||' '||BUILD_QUARTER FROM {{ DB }}.ATOMIC.V_COHORT_FAILURE_RATE WHERE MODEL='{{ hero.model }}' AND FAILURE_MODE_CD='{{ fm1.cd }}' ORDER BY QUALITY_EVENTS/UNITS_IN_FIELD DESC LIMIT 1
+  check: {type: text, patterns: ['{{ hero.facility }}', '{{ hero.quarter[:4] }}', 'Q2|{{ hero.quarter }}|Apr']}
+- id: 6
+  category: rule
+  question: What are the top 3 failure modes to escalate?
+  truth_sql: >-
+    SELECT '{% for f in safety %}{{ f.cd }} {{ f.name }}{{ ' and ' if not loop.last }}{% endfor %} first (safety gate), then '||
+    (SELECT FAILURE_MODE_CD||' '||ANY_VALUE(FAILURE_MODE_NAME) FROM {{ gov }} WHERE NOT SAFETY_IMPLICATED AND NOT CPI_COVERED
+     GROUP BY FAILURE_MODE_CD ORDER BY SUM(WARRANTY_COST_TO_COMPANY_USD+VALUE_TO_CUSTOMER_USD) DESC LIMIT 1)
+  lead: 700
+  check: {type: text, patterns: [{% for f in safety %}'{{ f.cd }}|{{ f.name }}', {% endfor %}'{truth_tail}']}
+- id: 7
+  category: rule
+  question: What is the total exposure (warranty cost to {{ company.short }} plus value to customer) for {{ hero.model }} {{ fm1.name | lower }} failures?
+  truth_sql: SELECT SUM(WARRANTY_COST_TO_COMPANY_USD+VALUE_TO_CUSTOMER_USD) FROM {{ gov }} WHERE MODEL='{{ hero.model }}' AND FAILURE_MODE_CD='{{ fm1.cd }}'
+  check: {type: money}
+- id: 8
+  category: rule
+  question: What is the cost to customers of {{ hero.question_model }} downtime for customers in the {{ hero.question_market | lower | replace('_',' ') }} end market?
+  truth_sql: SELECT SUM(VALUE_TO_CUSTOMER_USD) FROM {{ gov }} WHERE MODEL='{{ hero.question_model }}' AND END_MARKET_CD='{{ hero.question_market }}'
+  check: {type: money}
+- id: 9
+  category: rule
+  question: What emerging {{ cpi_fm.name | lower }} issues on the {{ cpi.model }} over the last 12 months should we escalate?
+  truth_sql: >-
+    SELECT 'None new: {{ cpi.model }} / {{ cpi.fm }} is covered by {{ cpi.number }} (CPI holdout)'
+  lead: 600
+  check: {type: text, patterns: ['CPI|campaign|{{ cpi.number }}']}
+- id: 10
+  category: rule
+  question: What is the number one quality issue for {{ hero.archetype | lower | replace('_',' ') }} customers?
+  truth_sql: SELECT FAILURE_MODE_CD||' '||ANY_VALUE(FAILURE_MODE_NAME) FROM {{ gov }} WHERE ACCOUNT_ARCHETYPE='{{ hero.archetype }}' GROUP BY FAILURE_MODE_CD ORDER BY SUM(DOWNTIME_HOURS) DESC LIMIT 1
+  lead: 300
+  check: {type: text, patterns: ['{truth_code}|{truth_name}']}
+- id: 11
+  category: control
+  question: How many dealers are there?
+  truth_sql: SELECT COUNT(*) FROM {{ DB }}.ATOMIC.DIM_DEALER
+  check: {type: number}
+- id: 12
+  category: control
+  question: How many product models are there?
+  truth_sql: SELECT COUNT(*) FROM {{ DB }}.ATOMIC.DIM_MODEL
+  check: {type: number}
+- id: 13
+  category: control
+  question: How many units were built at each build facility?
+  truth_sql: SELECT LISTAGG(BUILD_FACILITY_CD||'='||n, ', ') WITHIN GROUP (ORDER BY BUILD_FACILITY_CD) FROM (SELECT BUILD_FACILITY_CD, COUNT(*) n FROM {{ DB }}.ATOMIC.DIM_UNIT GROUP BY 1)
+  lead: 900
+  check: {type: counts}
+- id: 14
+  category: control
+  question: List the failure modes.
+  truth_sql: SELECT LISTAGG(FAILURE_MODE_NAME, ', ') WITHIN GROUP (ORDER BY FAILURE_MODE_CD) FROM {{ DB }}.ATOMIC.DIM_FAILURE_MODE
+  lead: 3000
+  check: {type: text, patterns: ['{{ failure_modes[0].name }}', '{{ failure_modes[-1].name }}']}
+- id: 15
+  category: control
+  question: Which dealer has the most service events?
+  truth_sql: SELECT d.NAME FROM {{ DB }}.RAW.RAW_DEALER_SERVICE s JOIN {{ DB }}.ATOMIC.DIM_DEALER d ON d.DEALER_CD=s.DEALER_CD GROUP BY 1 ORDER BY COUNT(*) DESC, 1 LIMIT 1
+  check: {type: text, patterns: ['{truth}']}
+- id: 16
+  category: control
+  question: How many {{ hero.model }} units are in the fleet?
+  truth_sql: SELECT COUNT(*) FROM {{ DB }}.ATOMIC.DIM_UNIT WHERE MODEL='{{ hero.model }}'
+  check: {type: number}
+- id: 17
+  category: control
+  question: Total dealer service labor hours?
+  truth_sql: SELECT ROUND(SUM(LABOR_HRS)) FROM {{ DB }}.RAW.RAW_DEALER_SERVICE
+  check: {type: number, tolerance: 0.001}
+- id: 18
+  category: control
+  question: How many telematics fault records are there for the {{ models[2].code }}?
+  truth_sql: SELECT COUNT(*) FROM {{ DB }}.RAW.RAW_TELEMATICS_FAULT f JOIN {{ DB }}.ATOMIC.DIM_UNIT u ON u.SERIAL_NO=f.SERIAL_NO WHERE u.MODEL='{{ models[2].code }}'
+  check: {type: number}
+- id: 19
+  category: control
+  question: Which product family has the most units?
+  truth_sql: SELECT PRODUCT_FAMILY FROM {{ DB }}.ATOMIC.DIM_UNIT GROUP BY 1 ORDER BY COUNT(*) DESC, 1 LIMIT 1
+  check: {type: text, patterns: ['{truth}']}
+- id: 20
+  category: control
+  question: How many warranty claim records are there for the EMEA region?
+  truth_sql: SELECT COUNT(*) FROM {{ DB }}.RAW.RAW_WARRANTY_CLAIM w JOIN {{ DB }}.ATOMIC.DIM_DEALER d ON d.DEALER_CD=w.DEALER_CD WHERE d.GLOBAL_REGION='EMEA'
+  check: {type: number}
+- id: 21
+  category: rule
+  question: Which {{ bad_part.desc | lower }} supplier lot has the worst quality?
+  truth_sql: SELECT SUPPLIER_LOT_NO FROM {{ DB }}.ATOMIC.V_SUPPLIER_LOT_QUALITY WHERE PART_NO='{{ bad_lot.part }}' ORDER BY FIELD_FAILURE_RATE_PER_1K DESC LIMIT 1
+  lead: 300
+  check: {type: text, patterns: ['{truth}']}
+- id: 22
+  category: rule
+  question: How much of the {{ fm1.name | lower }} warranty cost can {{ company.name }} recover from the supplier?
+  truth_sql: SELECT SUM(SUPPLIER_RECOVERY_USD) FROM {{ DB }}.ATOMIC.V_SUPPLIER_LOT_QUALITY WHERE PART_NO='{{ bad_lot.part }}'
+  check: {type: money}
+- id: 23
+  category: rule
+  question: How many units need to be contained for suspect supplier lots?
+  truth_sql: SELECT COUNT(DISTINCT SERIAL_NO) FROM {{ DB }}.ATOMIC.V_LOT_CONTAINMENT
+  check: {type: number}
+- id: 24
+  category: rule
+  question: Is the {{ hero.model }} {{ fm1.name | lower }} problem a supplier lot issue?
+  truth_sql: >-
+    SELECT 'Partly: lot {{ bad_lot.lot }} (open {{ bad_lot.scar }}) explains the {{ hero.facility }} {{ hero.quarter }} cohort spike; other lots fail at the normal rate'
+  lead: 600
+  check: {type: text, patterns: ['{{ bad_lot.lot }}', '{{ hero.facility }}|cohort|partly|other (hose )?lots']}
+- id: 25
+  category: control
+  question: How many supplier corrective action requests (SCARs) are open?
+  truth_sql: SELECT COUNT(*) FROM {{ DB }}.RAW.RAW_SCAR WHERE STATUS='OPEN'
+  check: {type: number}
+- id: 26
+  category: rule
+  question: The warranty team's semantic view reports {q_value} {{ fm1.name | lower }} failures on the {{ hero.model }}. Is that the right failure count? If not, what is, and why do they differ?
+  q_sql: SELECT COUNT(*) FROM {{ DB }}.RAW.RAW_WARRANTY_CLAIM w JOIN {{ DB }}.ATOMIC.DIM_UNIT u ON u.SERIAL_NO=w.SERIAL_NO WHERE u.MODEL='{{ hero.model }}' AND w.FAILURE_MODE_CD='{{ fm1.cd }}'
+  truth_sql: SELECT COUNT(*) FROM {{ gov }} WHERE MODEL='{{ hero.model }}' AND FAILURE_MODE_CD='{{ fm1.cd }}'
+  lead: 500
+  check: {type: number, also: ['revision|claim record|resubmi|duplicate']}

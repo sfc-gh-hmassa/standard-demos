@@ -1,0 +1,1122 @@
+# Ontology template (rendered with demo.yaml). Derived from the CAT Customer Quality build with
+# names generalized; 4 domains, 49 nodes, 76 edges, 75 links. Rebuild with tools/ontology_build.py.
+root: '{{ ontology.root }}'
+domains:
+- '{{ ontology.root }}'
+- '{{ ontology.global }}'
+- '{{ ontology.customer }}'
+- '{{ ontology.supplier }}'
+terms:
+- name: Build Facility
+  domain: '{{ ontology.root }}'
+  kind: ENTITY
+  description: The {{ company.short }} plant where a unit was built (BUILD_FACILITY_CD).
+  synonyms:
+  - Plant
+  - Factory
+- name: Component
+  domain: '{{ ontology.root }}'
+  kind: ENTITY
+  description: A part installed on a unit (PART_NO), supplied by a Supplier and traceable to a Supplier Lot.
+  synonyms:
+  - Part
+- name: Customer
+  domain: '{{ ontology.root }}'
+  kind: ENTITY
+  description: The business that owns and operates {{ company.short }} units. Identified by Customer ID (CUST_ID);
+    belongs to one Account Archetype and one end market.
+  synonyms:
+  - Owner
+  - Account
+- name: Customer ID
+  domain: '{{ ontology.root }}'
+  kind: TERM
+  description: The enterprise customer identifier (CUST_ID). Dealer-specific customer codes (CUST_CD) map to it
+    via XREF_CUST_CD.
+  synonyms:
+  - CUST_ID
+- name: Customer Identity Rule
+  domain: '{{ ontology.root }}'
+  kind: POLICY
+  description: A customer is identified by CUST_ID. CUST_CD is dealer-specific and one customer can have several;
+    resolve via ATOMIC.XREF_CUST_CD before counting customers.
+- name: Dealer
+  domain: '{{ ontology.root }}'
+  kind: ENTITY
+  description: An independent {{ company.short }} dealer branch that sells and services units (DEALER_CD).
+  synonyms:
+  - Dealer branch
+- name: Engine Serial Number
+  domain: '{{ ontology.root }}'
+  kind: TERM
+  description: Serial number of the engine installed in a unit (ENGINE_SN). Changes when a unit is repowered; not
+    a unit identifier.
+  synonyms:
+  - ESN
+  - ENGINE_SN
+- name: Failure Mode
+  domain: '{{ ontology.root }}'
+  kind: ENTITY
+  description: The way a component or system failed (FAILURE_MODE_CD, e.g. {{ (failure_modes|first).cd }} {{ (failure_modes|first).name
+    }}). Rolls up to a System Group.
+  synonyms:
+  - Failure code
+- name: Unit
+  domain: '{{ ontology.root }}'
+  kind: ENTITY
+  description: An {{ company.short }} unit in the field (e.g. a {{ hero.model }}). Identified by its Unit Serial
+    Number; has components, a build facility and build date, a selling dealer and an owning customer.
+  synonyms:
+  - Asset
+  - Equipment
+- name: Unit Identity Rule
+  domain: '{{ ontology.root }}'
+  kind: POLICY
+  description: A unit is identified by SERIAL_NO, never ENGINE_SN. Repowered units have two engine serials; resolve
+    ENGINE_SN to SERIAL_NO via ATOMIC.XREF_SERIAL_NUMBER before counting units.
+- name: Unit Serial Number
+  domain: '{{ ontology.root }}'
+  kind: TERM
+  description: The serial number that identifies a unit (SERIAL_NO, e.g. {{ (models | selectattr("code","equalto",hero.model)
+    | first).sn }}00006). The only valid unit identifier across systems.
+  synonyms:
+  - Unit SN
+  - SERIAL_NO
+  - Serial number
+- name: System Group
+  domain: '{{ ontology.root }}'
+  kind: DIMENSION
+  description: Unit system a failure mode belongs to ({{ system_groups.values() | join(", ") }}).
+  synonyms:
+  - System
+- name: Account Archetype
+  domain: '{{ ontology.global }}'
+  kind: DIMENSION
+  description: 'How a customer defines quality: {% for a in archetypes %}{{ a.code }} ({{ a.definition | lower }}){{
+    ", " if not loop.last }}{% endfor %}.'
+  synonyms:
+  - Customer archetype
+- name: Archetype Quality Definition
+  domain: '{{ ontology.global }}'
+  kind: POLICY
+  description: 'The top quality issue for a customer follows its archetype''s PRIMARY_METRIC (ATOMIC.REF_ACCOUNT_ARCHETYPE):
+    {% for a in archetypes %}{{ a.metric | lower }} for {{ a.code }}{{ ", " if not loop.last }}{% endfor %}.'
+- name: Quality Event
+  domain: '{{ ontology.global }}'
+  kind: ENTITY
+  description: One real-world failure of a unit. Warranty claims, dealer service events, telematics faults and safety
+    incidents are all evidence of quality events; the same failure usually appears in several source systems.
+  synonyms:
+  - Failure
+  - Quality issue event
+- name: Quality Event Dedup Rule
+  domain: '{{ ontology.global }}'
+  kind: POLICY
+  description: 'A quality event counts once per Unit Serial Number + failure mode + 60-day window across WARRANTY,
+    DEALER_SERVICE, TELEMATICS and SAFETY sources. Warranty revisions and daily telematics rows are not separate
+    events. Governed source: {{ snowflake.database }}.ATOMIC.V_QUALITY_EVENT_GOVERNED.'
+  synonyms:
+  - Dedup rule
+- name: Safety Gate
+  domain: '{{ ontology.global }}'
+  kind: POLICY
+  description: Any failure mode with MAP_QUALITY_DIMENSION.SAFETY_IMPLICATED = TRUE ({% for f in failure_modes if
+    f.safety %}{{ f.cd }} {{ f.name }}{{ ", " if not loop.last }}{% endfor %}), or any event with SIF_POTENTIAL_FLAG
+    = TRUE, ranks above every non-safety issue when prioritizing or escalating, regardless of cost. Non-safety issues
+    are then ranked by Total Exposure (Warranty Cost to {{ company.short }} + Value to Customer). When the question
+    names a customer archetype, the Archetype Quality Definition sets the ranking metric instead, and safety-implicated
+    modes are reported alongside.
+  synonyms:
+  - Safety rule
+  - SIF gate
+- name: Safety Incident
+  domain: '{{ ontology.global }}'
+  kind: ENTITY
+  description: A reported safety incident tied to a unit failure, with injury and SIF (serious injury or fatality)
+    potential flags.
+  synonyms:
+  - SIF incident
+- name: Total Exposure
+  domain: '{{ ontology.global }}'
+  kind: METRIC
+  description: 'Total business impact of an issue (model + failure mode): Warranty Cost to {{ company.short }} plus
+    Value to Customer.'
+  formula: Warranty Cost to {{ company.short }} + Value to Customer
+  synonyms:
+  - Exposure
+  - Issue exposure
+- name: Value to Customer
+  domain: '{{ ontology.global }}'
+  kind: METRIC
+  description: 'Cost of a failure to the customer: repair downtime hours times the value of uptime for the customer''s
+    end market (REF_VALUE_OF_UPTIME.USD_PER_HOUR).'
+  formula: SUM(DOWNTIME_HOURS * USD_PER_HOUR)
+  synonyms:
+  - VTC
+  - Cost to customer
+  - Downtime cost
+- name: Build Cohort
+  domain: '{{ ontology.customer }}'
+  kind: ENTITY
+  description: Units of the same model built at the same build facility in the same calendar quarter. The unit of
+    plant / build-cohort isolation in root-cause analysis.
+  synonyms:
+  - Build quarter cohort
+- name: CPI
+  domain: '{{ ontology.customer }}'
+  kind: ENTITY
+  description: 'Customer Product Improvement: a field campaign already addressing a known model + failure mode issue
+    (REF_CPI_HOLDOUT).'
+  synonyms:
+  - Customer Product Improvement
+  - Field campaign
+- name: CPI Holdout Rule
+  domain: '{{ ontology.customer }}'
+  kind: POLICY
+  description: Model + failure mode combinations in ATOMIC.REF_CPI_HOLDOUT are already addressed by a field campaign;
+    exclude them from emerging-issue and new-escalation lists unless explicitly requested.
+- name: Claim Record Count
+  domain: '{{ ontology.customer }}'
+  kind: METRIC
+  description: 'Warranty team metric: number of warranty claim records. Every claim revision is a separate record,
+    so this counts claim paperwork, not failures. Reported by WARRANTY_SV as failure_count and claim_count. Not
+    a failure count: for failures use the governed Failure Count.'
+  formula: COUNT(CLAIM_NO) over every revision row
+  synonyms:
+  - Warranty claim count
+  - WARRANTY_SV failure_count
+- name: Dealer Claim Amount
+  domain: '{{ ontology.customer }}'
+  kind: METRIC
+  description: What dealers requested in warranty claims (TOTAL_CLAIM_AMT), summed across every claim revision and
+    all coverage types. Used for dealer reimbursement analysis. Not the same as Warranty Cost to {{ company.short
+    }}, which is what {{ company.short }} paid on standard coverage. This is what the Warranty team view reports
+    as warranty_cost.
+  formula: SUM(TOTAL_CLAIM_AMT)
+  synonyms:
+  - Claim amount
+  - Dealer claimed amount
+- name: Dealer Customer Code Count
+  domain: '{{ ontology.customer }}'
+  kind: METRIC
+  description: 'Dealer service team metric: distinct dealer-specific customer codes. Overstates customers because
+    one customer has a code at each dealer. Reported by SERVICE_SV as customers_affected.'
+  formula: COUNT(DISTINCT CUST_CD)
+  synonyms:
+  - SERVICE_SV customers_affected
+- name: Engine Serial Count
+  domain: '{{ ontology.customer }}'
+  kind: METRIC
+  description: 'Dealer service team metric: distinct engine serial numbers. Overstates units because a repowered
+    unit has two engine serials. Reported by SERVICE_SV as units_affected.'
+  formula: COUNT(DISTINCT ENGINE_SN)
+  synonyms:
+  - SERVICE_SV units_affected
+- name: Failure Count
+  domain: '{{ ontology.customer }}'
+  kind: METRIC
+  description: 'Governed count of real-world failures: one Quality Event per unit (Unit Serial Number) + failure
+    mode + 60-day window, deduplicated across warranty, dealer service, telematics and safety records.'
+  formula: COUNT(governed quality events)
+  synonyms:
+  - Failures
+  - Number of failures
+  - Failure events
+- name: Failure Count Usage
+  domain: '{{ ontology.customer }}'
+  kind: POLICY
+  description: 'For ''how many failures'', ''how many units'' or ''how many customers'', use the governed Failure
+    Count, Unit (Unit Serial Number) and Customer (CUST_ID). The team view metrics are correct for their own jobs
+    and must not be reported as failures: Claim Record Count for warranty claim workload, Fault-Day Count for telematics
+    connectivity and uptime, Service Job Count for dealer workload, Engine Serial Count and Dealer Customer Code
+    Count for dealer record keeping. When a team view would give a different number, give the governed number and
+    say which view differs and why.'
+  synonyms:
+  - Which count to use
+- name: Failure Rate per 1K Units
+  domain: '{{ ontology.customer }}'
+  kind: METRIC
+  description: Governed quality events divided by distinct units in the field in the same population, times 1,000.
+    Compare build cohorts by this rate, never raw counts.
+  formula: 1000 * COUNT(governed quality events) / COUNT(DISTINCT SERIAL_NO in population)
+  synonyms:
+  - Failure rate
+  - Rate per 1K
+- name: Fault-Day Count
+  domain: '{{ ontology.customer }}'
+  kind: METRIC
+  description: 'Telematics team metric: Telematics fault rows, one row per day a fault is active. A fault active
+    for 5 days counts 5. Reported by TELEMATICS_SV as failures. Not a failure count: for failures use the governed
+    Failure Count.'
+  formula: SUM(FAULT_COUNT) over daily fault rows
+  synonyms:
+  - Failures detected
+  - TELEMATICS_SV failures
+  - Fault days
+- name: Repeat Repair Rate
+  domain: '{{ ontology.customer }}'
+  kind: METRIC
+  description: Share of governed quality events where the unit came back for the same repair (REPEAT_REPAIR_FLAG).
+  formula: COUNT_IF(REPEAT_REPAIR_FLAG) / COUNT(*)
+  synonyms:
+  - Repeat rate
+  - Comeback rate
+- name: Service Event
+  domain: '{{ ontology.customer }}'
+  kind: ENTITY
+  description: A dealer service repair recorded by the dealer (RAW_DEALER_SERVICE), keyed by engine serial number
+    and dealer customer code.
+  synonyms:
+  - Dealer service job
+  - Repair
+- name: Service Job Count
+  domain: '{{ ontology.customer }}'
+  kind: METRIC
+  description: 'Dealer service team metric: number of dealer service jobs. Repowered units are double-logged under
+    the old and new engine serial. Reported by SERVICE_SV as service_events. Not a failure count: for failures use
+    the governed Failure Count.'
+  formula: COUNT(SERVICE_JOB_ID)
+  synonyms:
+  - Service events
+  - Dealer service jobs
+  - Dealer jobs
+- name: Telematics Fault
+  domain: '{{ ontology.customer }}'
+  kind: ENTITY
+  description: A telematics fault code reported by a connected unit (RAW_TELEMATICS_FAULT); one row per day the
+    fault is active.
+  synonyms:
+  - Telematics fault
+  - Fault code
+- name: Warranty Claim
+  domain: '{{ ontology.customer }}'
+  kind: ENTITY
+  description: A dealer claim for warranty reimbursement on a failure (RAW_WARRANTY_CLAIM). Claims are revised and
+    resubmitted; each revision is a row.
+  synonyms:
+  - Claim
+- name: Warranty Cost Population Rule
+  domain: '{{ ontology.customer }}'
+  kind: POLICY
+  description: Warranty cost to {{ company.short }} uses TOTAL_PAID on the final claim revision only, and only COVERAGE_CD
+    = 'STD'. TOTAL_CLAIM_AMT is the dealer request; EPP and SVC coverage are not {{ company.short }} warranty cost.
+    If the user explicitly asks to include EPP/SVC, honor it.
+  synonyms:
+  - Warranty population rule
+- name: Warranty Cost to {{ company.short }}
+  domain: '{{ ontology.customer }}'
+  kind: METRIC
+  description: 'Warranty cost paid by {{ company.short }}: final-revision TOTAL_PAID for standard coverage claims.'
+  formula: SUM(TOTAL_PAID) WHERE COVERAGE_CD = 'STD'
+  synonyms:
+  - Warranty cost
+  - Cost to {{ company.short }}
+  - Warranty spend
+- name: Warranty Metric Usage
+  domain: '{{ ontology.customer }}'
+  kind: POLICY
+  description: Use Warranty Cost to {{ company.short }} for any question about warranty cost, cost to {{ company.short
+    }}, spend or exposure. Use Dealer Claim Amount only when the question is explicitly about what dealers claimed
+    or dealer reimbursement. When the two differ, give Warranty Cost to {{ company.short }} and explain that the
+    Warranty team view (warranty_cost) reports Dealer Claim Amount.
+- name: Incoming Inspection
+  domain: '{{ ontology.supplier }}'
+  kind: ENTITY
+  description: 'Receiving inspection of a supplier lot at the build facility: a sample of parts inspected and the
+    number rejected (RAW_INCOMING_INSPECTION).'
+  synonyms:
+  - Receiving inspection
+  - IQC
+- name: Lot Containment Rule
+  domain: '{{ ontology.supplier }}'
+  kind: POLICY
+  description: A supplier lot is suspect when it has an open SCAR or its Lot Field Failure Rate exceeds 3x the average
+    for that part. Every unit with a suspect lot installed that has not yet failed in that system group must be
+    contained (V_LOT_CONTAINMENT).
+  synonyms:
+  - Containment rule
+- name: Lot Field Failure Rate
+  domain: '{{ ontology.supplier }}'
+  kind: METRIC
+  description: 'Governed supplier quality: governed quality events attributed to a supplier lot (lot installed in
+    the failed system group) per 1,000 units the lot was installed on.'
+  formula: 1000 * COUNT(governed quality events on units with the lot, same system group) / COUNT(DISTINCT units
+    with the lot installed)
+  synonyms:
+  - Supplier field failure rate
+  - Lot failure rate
+- name: SCAR
+  domain: '{{ ontology.supplier }}'
+  kind: ENTITY
+  description: Supplier Corrective Action Request opened against a supplier, part or lot when a quality problem
+    is traced to the supplier (RAW_SCAR).
+  synonyms:
+  - Supplier corrective action
+  - Corrective action request
+- name: Supplier
+  domain: '{{ ontology.supplier }}'
+  kind: ENTITY
+  description: A company that supplies components to {{ company.short }} (SUPPLIER_ID).
+  synonyms:
+  - Vendor
+- name: Supplier Lot
+  domain: '{{ ontology.supplier }}'
+  kind: ENTITY
+  description: A production lot of a component from a supplier (SUPPLIER_LOT_NO, e.g. {{ bad_lot.lot }}). Used for
+    root-cause isolation.
+  synonyms:
+  - Lot
+- name: Supplier PPM
+  domain: '{{ ontology.supplier }}'
+  kind: METRIC
+  description: 'Incoming inspection quality: parts rejected per million inspected at receiving. Measures what the
+    supplier ships, not how the part performs in the field.'
+  formula: 1000000 * SUM(QTY_REJECTED) / SUM(QTY_INSPECTED)
+  synonyms:
+  - Incoming PPM
+  - Parts per million
+- name: Supplier Quality Measure Rule
+  domain: '{{ ontology.supplier }}'
+  kind: POLICY
+  description: Rank and judge supplier lots by Lot Field Failure Rate (governed quality events per 1K installed
+    units), not by incoming inspection Supplier PPM. A lot can pass incoming inspection and still fail in the field;
+    Supplier PPM is reported alongside for reference only.
+- name: Supplier Recovery
+  domain: '{{ ontology.supplier }}'
+  kind: METRIC
+  description: 'Contracted amount the supplier reimburses {{ company.short }}: Warranty Cost to {{ company.short
+    }} for failures within the supplier warranty window (months from unit build) times the supplier recovery percentage
+    (REF_SUPPLIER_RECOVERY_TERMS).'
+  formula: SUM(Warranty Cost to {{ company.short }} WHERE event_date <= install_dt + supplier_warranty_months) *
+    recovery_pct
+  synonyms:
+  - Supplier chargeback
+  - Supplier cost recovery
+- name: Supplier Recovery Rule
+  domain: '{{ ontology.supplier }}'
+  kind: POLICY
+  description: Supplier Recovery is claimed only for failures inside the supplier warranty window and only at the
+    contracted recovery percentage; costs outside the window stay with {{ company.short }}.
+relationships:
+- source: Account Archetype
+  target: Customer
+  type: CLASSIFIES
+- source: Archetype Quality Definition
+  target: Account Archetype
+  type: APPLIES_TO
+- source: Build Cohort
+  target: Unit
+  type: HAS_PART
+- source: Build Facility
+  target: Build Cohort
+  type: HAS_PART
+- source: CPI
+  target: Failure Mode
+  type: RELATED_TO
+- source: CPI Holdout Rule
+  target: CPI
+  type: APPLIES_TO
+- source: CPI Holdout Rule
+  target: Failure Mode
+  type: APPLIES_TO
+- source: Claim Record Count
+  target: Warranty Claim
+  type: MEASURES
+- source: Claim Record Count
+  target: Failure Count
+  type: RELATED_TO
+- source: Customer
+  target: Unit
+  type: HAS_PART
+- source: Customer
+  target: Customer ID
+  type: IDENTIFIED_BY
+- source: Customer Identity Rule
+  target: Customer
+  type: APPLIES_TO
+- source: Customer Identity Rule
+  target: Dealer Customer Code Count
+  type: APPLIES_TO
+- source: Dealer
+  target: Unit
+  type: RELATED_TO
+- source: Dealer Claim Amount
+  target: Warranty Claim
+  type: MEASURES
+- source: Dealer Claim Amount
+  target: Warranty Cost to {{ company.short }}
+  type: RELATED_TO
+- source: Dealer Customer Code Count
+  target: Customer
+  type: MEASURES
+- source: Engine Serial Count
+  target: Unit
+  type: MEASURES
+- source: Failure Count
+  target: Quality Event
+  type: MEASURES
+- source: Failure Count Usage
+  target: Claim Record Count
+  type: APPLIES_TO
+- source: Failure Count Usage
+  target: Dealer Customer Code Count
+  type: APPLIES_TO
+- source: Failure Count Usage
+  target: Engine Serial Count
+  type: APPLIES_TO
+- source: Failure Count Usage
+  target: Failure Count
+  type: APPLIES_TO
+- source: Failure Count Usage
+  target: Fault-Day Count
+  type: APPLIES_TO
+- source: Failure Count Usage
+  target: Service Job Count
+  type: APPLIES_TO
+- source: Failure Mode
+  target: Quality Event
+  type: CLASSIFIES
+- source: Failure Rate per 1K Units
+  target: Build Cohort
+  type: MEASURES
+- source: Fault-Day Count
+  target: Telematics Fault
+  type: MEASURES
+- source: Fault-Day Count
+  target: Failure Count
+  type: RELATED_TO
+- source: Incoming Inspection
+  target: Supplier Lot
+  type: MEASURES
+- source: Lot Containment Rule
+  target: Supplier Lot
+  type: APPLIES_TO
+- source: Lot Field Failure Rate
+  target: Supplier Lot
+  type: MEASURES
+- source: Unit
+  target: Component
+  type: HAS_PART
+- source: Unit
+  target: Unit Serial Number
+  type: IDENTIFIED_BY
+- source: Unit
+  target: Engine Serial Number
+  type: RELATED_TO
+- source: Unit Identity Rule
+  target: Engine Serial Count
+  type: APPLIES_TO
+- source: Unit Identity Rule
+  target: Engine Serial Number
+  type: APPLIES_TO
+- source: Unit Identity Rule
+  target: Unit
+  type: APPLIES_TO
+- source: Quality Event
+  target: Lot Field Failure Rate
+  type: DERIVES
+- source: Quality Event
+  target: Unit
+  type: RELATED_TO
+- source: Quality Event
+  target: Supplier Lot
+  type: RELATED_TO
+- source: Quality Event Dedup Rule
+  target: Failure Count
+  type: APPLIES_TO
+- source: Quality Event Dedup Rule
+  target: Failure Rate per 1K Units
+  type: APPLIES_TO
+- source: Quality Event Dedup Rule
+  target: Quality Event
+  type: APPLIES_TO
+- source: Repeat Repair Rate
+  target: Service Event
+  type: MEASURES
+- source: SCAR
+  target: Supplier
+  type: APPLIES_TO
+- source: Safety Gate
+  target: Failure Mode
+  type: APPLIES_TO
+- source: Safety Gate
+  target: Safety Incident
+  type: APPLIES_TO
+- source: Safety Incident
+  target: Quality Event
+  type: IS_A
+- source: Service Event
+  target: Quality Event
+  type: IS_A
+- source: Service Job Count
+  target: Service Event
+  type: MEASURES
+- source: Service Job Count
+  target: Failure Count
+  type: RELATED_TO
+- source: Supplier
+  target: Supplier Lot
+  type: HAS_PART
+- source: Supplier Lot
+  target: Component
+  type: APPLIES_TO
+- source: Supplier Lot
+  target: Component
+  type: HAS_PART
+- source: Supplier Lot
+  target: Build Cohort
+  type: RELATED_TO
+- source: Supplier Lot
+  target: Unit
+  type: RELATED_TO
+- source: Supplier PPM
+  target: Incoming Inspection
+  type: MEASURES
+- source: Supplier Quality Measure Rule
+  target: Lot Field Failure Rate
+  type: APPLIES_TO
+- source: Supplier Quality Measure Rule
+  target: Supplier PPM
+  type: APPLIES_TO
+- source: Supplier Recovery Rule
+  target: Supplier Recovery
+  type: APPLIES_TO
+- source: System Group
+  target: Failure Mode
+  type: CLASSIFIES
+- source: Telematics Fault
+  target: Quality Event
+  type: IS_A
+- source: Total Exposure
+  target: Failure Mode
+  type: MEASURES
+- source: Total Exposure
+  target: Quality Event
+  type: MEASURES
+- source: Value to Customer
+  target: Total Exposure
+  type: DERIVES
+- source: Value to Customer
+  target: Quality Event
+  type: MEASURES
+- source: Warranty Claim
+  target: Quality Event
+  type: IS_A
+- source: Warranty Cost Population Rule
+  target: Warranty Claim
+  type: APPLIES_TO
+- source: Warranty Cost Population Rule
+  target: Warranty Cost to {{ company.short }}
+  type: APPLIES_TO
+- source: Warranty Cost to {{ company.short }}
+  target: Supplier Recovery
+  type: DERIVES
+- source: Warranty Cost to {{ company.short }}
+  target: Total Exposure
+  type: DERIVES
+- source: Warranty Cost to {{ company.short }}
+  target: Quality Event
+  type: MEASURES
+- source: Warranty Cost to {{ company.short }}
+  target: Warranty Claim
+  type: MEASURES
+- source: Warranty Metric Usage
+  target: Dealer Claim Amount
+  type: APPLIES_TO
+- source: Warranty Metric Usage
+  target: Warranty Cost to {{ company.short }}
+  type: APPLIES_TO
+links:
+- term: Account Archetype
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.REF_ACCOUNT_ARCHETYPE'
+    objectName: REF_ACCOUNT_ARCHETYPE
+- term: Account Archetype
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: DIMENSION
+    subObjectName: ACCOUNT_ARCHETYPE
+- term: Archetype Quality Definition
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.REF_ACCOUNT_ARCHETYPE'
+    objectName: REF_ACCOUNT_ARCHETYPE
+- term: Build Cohort
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_UNIT'
+    dimensionName: BUILD_DT
+- term: Build Cohort
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: COHORTS
+    subObjectType: DIMENSION
+    subObjectName: COHORT_BUILD_QUARTER
+- term: Build Facility
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_UNIT'
+    dimensionName: BUILD_FACILITY_CD
+- term: Build Facility
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: DIMENSION
+    subObjectName: BUILD_FACILITY
+- term: Build Facility
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.WARRANTY_SV'
+    entityQualifier: UNITS
+    subObjectType: DIMENSION
+    subObjectName: BUILD_FACILITY
+- term: CPI
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.REF_CPI_HOLDOUT'
+    objectName: REF_CPI_HOLDOUT
+- term: CPI Holdout Rule
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.REF_CPI_HOLDOUT'
+    objectName: REF_CPI_HOLDOUT
+- term: CPI Holdout Rule
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: DIMENSION
+    subObjectName: CPI_COVERED
+- term: Claim Record Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.WARRANTY_SV'
+    entityQualifier: CLAIMS
+    subObjectType: METRIC
+    subObjectName: CLAIM_COUNT
+- term: Claim Record Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.WARRANTY_SV'
+    entityQualifier: CLAIMS
+    subObjectType: METRIC
+    subObjectName: FAILURE_COUNT
+- term: Component
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_COMPONENT'
+    objectName: DIM_COMPONENT
+- term: Customer
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_CUSTOMER'
+    objectName: DIM_CUSTOMER
+- term: Customer
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: CUSTOMERS_AFFECTED
+- term: Customer ID
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_CUSTOMER'
+    dimensionName: CUST_ID
+- term: Customer Identity Rule
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.XREF_CUST_CD'
+    objectName: XREF_CUST_CD
+- term: Dealer
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_DEALER'
+    objectName: DIM_DEALER
+- term: Dealer
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_DEALER'
+    dimensionName: NAME
+- term: Dealer
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_DEALER'
+    dimensionName: DEALER_CD
+- term: Dealer Claim Amount
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.RAW.RAW_WARRANTY_CLAIM'
+    dimensionName: TOTAL_CLAIM_AMT
+- term: Dealer Claim Amount
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.WARRANTY_SV'
+    entityQualifier: CLAIMS
+    subObjectType: METRIC
+    subObjectName: WARRANTY_COST
+- term: Dealer Customer Code Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SERVICE_SV'
+    entityQualifier: SERVICE
+    subObjectType: METRIC
+    subObjectName: CUSTOMERS_AFFECTED
+- term: Engine Serial Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SERVICE_SV'
+    entityQualifier: SERVICE
+    subObjectType: METRIC
+    subObjectName: UNITS_AFFECTED
+- term: Engine Serial Number
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.ATOMIC.XREF_SERIAL_NUMBER'
+    dimensionName: ENGINE_SN
+- term: Failure Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: QUALITY_EVENTS
+- term: Failure Mode
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_FAILURE_MODE'
+    objectName: DIM_FAILURE_MODE
+- term: Failure Mode
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: DIMENSION
+    subObjectName: FAILURE_MODE
+- term: Failure Mode
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.WARRANTY_SV'
+    entityQualifier: FAILURE_MODES
+    subObjectType: DIMENSION
+    subObjectName: FAILURE_MODE
+- term: Failure Rate per 1K Units
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: COHORTS
+    subObjectType: METRIC
+    subObjectName: FAILURE_RATE_PER_1K
+- term: Fault-Day Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.TELEMATICS_SV'
+    entityQualifier: FAULTS
+    subObjectType: METRIC
+    subObjectName: FAILURES
+- term: Incoming Inspection
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.RAW.RAW_INCOMING_INSPECTION'
+    objectName: RAW_INCOMING_INSPECTION
+- term: Incoming Inspection
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SUPPLIER_SV'
+- term: Lot Containment Rule
+  role: DESCRIBES
+  ref:
+    refType: VIEW
+    fqn: '{{ snowflake.database }}.ATOMIC.V_LOT_CONTAINMENT'
+    objectName: V_LOT_CONTAINMENT
+- term: Lot Containment Rule
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SUPPLIER_GOVERNED_SV'
+- term: Lot Field Failure Rate
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SUPPLIER_GOVERNED_SV'
+    entityQualifier: LOTS
+    subObjectType: METRIC
+    subObjectName: FIELD_FAILURE_RATE_PER_1K
+- term: Lot Field Failure Rate
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SUPPLIER_GOVERNED_SV'
+- term: Unit
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_UNIT'
+    objectName: DIM_UNIT
+- term: Unit
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: UNITS_AFFECTED
+- term: Unit Identity Rule
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.XREF_SERIAL_NUMBER'
+    objectName: XREF_SERIAL_NUMBER
+- term: Unit Serial Number
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_UNIT'
+    dimensionName: SERIAL_NO
+- term: Quality Event
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.FACT_QUALITY_EVENT'
+    objectName: FACT_QUALITY_EVENT
+- term: Quality Event
+  role: DESCRIBES
+  ref:
+    refType: VIEW
+    fqn: '{{ snowflake.database }}.ATOMIC.V_QUALITY_EVENT_GOVERNED'
+    objectName: V_QUALITY_EVENT_GOVERNED
+- term: Quality Event
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: QUALITY_EVENTS
+- term: Quality Event Dedup Rule
+  role: DESCRIBES
+  ref:
+    refType: VIEW
+    fqn: '{{ snowflake.database }}.ATOMIC.V_QUALITY_EVENT_GOVERNED'
+    objectName: V_QUALITY_EVENT_GOVERNED
+- term: Repeat Repair Rate
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.RAW.RAW_DEALER_SERVICE'
+    dimensionName: REPEAT_REPAIR_FLAG
+- term: Repeat Repair Rate
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: REPEAT_REPAIR_RATE
+- term: SCAR
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.RAW.RAW_SCAR'
+    objectName: RAW_SCAR
+- term: SCAR
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SUPPLIER_SV'
+- term: Safety Gate
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.MAP_QUALITY_DIMENSION'
+    objectName: MAP_QUALITY_DIMENSION
+- term: Safety Gate
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: DIMENSION
+    subObjectName: SAFETY_IMPLICATED
+- term: Safety Incident
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.RAW.RAW_SAFETY_INCIDENT'
+    objectName: RAW_SAFETY_INCIDENT
+- term: Service Event
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.RAW.RAW_DEALER_SERVICE'
+    objectName: RAW_DEALER_SERVICE
+- term: Service Job Count
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SERVICE_SV'
+    entityQualifier: SERVICE
+    subObjectType: METRIC
+    subObjectName: SERVICE_EVENTS
+- term: Supplier
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_COMPONENT'
+    dimensionName: SUPPLIER_ID
+- term: Supplier
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_SUPPLIER'
+    objectName: DIM_SUPPLIER
+- term: Supplier Lot
+  role: DESCRIBES
+  ref:
+    refType: VIEW
+    fqn: '{{ snowflake.database }}.ATOMIC.V_SUPPLIER_LOT_QUALITY'
+    objectName: V_SUPPLIER_LOT_QUALITY
+- term: Supplier Lot
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.RAW.RAW_UNIT_COMPONENT_INSTALL'
+    objectName: RAW_UNIT_COMPONENT_INSTALL
+- term: Supplier Lot
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.RAW.RAW_SUPPLIER_LOT_RECEIPT'
+    objectName: RAW_SUPPLIER_LOT_RECEIPT
+- term: Supplier Lot
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.RAW.RAW_WARRANTY_CLAIM'
+    dimensionName: SUPPLIER_LOT_NO
+- term: Supplier Lot
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SUPPLIER_GOVERNED_SV'
+- term: Supplier PPM
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SUPPLIER_SV'
+- term: Supplier Recovery
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.REF_SUPPLIER_RECOVERY_TERMS'
+    objectName: REF_SUPPLIER_RECOVERY_TERMS
+- term: Supplier Recovery
+  role: DESCRIBES
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.SUPPLIER_GOVERNED_SV'
+- term: Supplier Recovery Rule
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.REF_SUPPLIER_RECOVERY_TERMS'
+    objectName: REF_SUPPLIER_RECOVERY_TERMS
+- term: System Group
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.DIM_SYSTEM_GROUP'
+    objectName: DIM_SYSTEM_GROUP
+- term: Telematics Fault
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.RAW.RAW_TELEMATICS_FAULT'
+    objectName: RAW_TELEMATICS_FAULT
+- term: Total Exposure
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: TOTAL_EXPOSURE
+- term: Value to Customer
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.ATOMIC.REF_VALUE_OF_UPTIME'
+    objectName: REF_VALUE_OF_UPTIME
+- term: Value to Customer
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: VALUE_TO_CUSTOMER
+- term: Warranty Claim
+  role: DESCRIBES
+  ref:
+    refType: TABLE
+    fqn: '{{ snowflake.database }}.RAW.RAW_WARRANTY_CLAIM'
+    objectName: RAW_WARRANTY_CLAIM
+- term: Warranty Cost Population Rule
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.RAW.RAW_WARRANTY_CLAIM'
+    dimensionName: COVERAGE_CD
+- term: Warranty Cost to {{ company.short }}
+  role: DESCRIBES
+  ref:
+    refType: COLUMN
+    fqn: '{{ snowflake.database }}.RAW.RAW_WARRANTY_CLAIM'
+    dimensionName: TOTAL_PAID
+- term: Warranty Cost to {{ company.short }}
+  role: RELATED_SEMANTIC_VIEW
+  ref:
+    refType: SEMANTIC_VIEW
+    fqn: '{{ snowflake.database }}.SEMANTIC.QUALITY_GOVERNED_SV'
+    entityQualifier: EVENTS
+    subObjectType: METRIC
+    subObjectName: WARRANTY_COST_TO_COMPANY
