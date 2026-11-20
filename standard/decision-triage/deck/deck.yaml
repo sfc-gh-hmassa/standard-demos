@@ -11,9 +11,9 @@ sources:
 
 facts:
   - {fact: "Purpose-built model in AI_COMPLETE for high-throughput classification, scoring and decisions", src: launch_post}
-  - {fact: "$0.042 per million tokens", src: launch_post}
-  - {fact: "~1.58 ms per row", src: launch_post}
-  - {fact: "Up to 255 categories in a single request", src: launch_post}
+  - {fact: "$0.042 per million tokens", src: release_note}
+  - {fact: "~1.58 ms per row", src: release_note}
+  - {fact: "Up to 255 options per choice question (or levels per score rubric)", src: docs}
   - {fact: "Returns probabilities + confidence for automated routing and human review", src: docs}
   - {fact: "Question types: choice, score (ordered rubric), true/false (noul)", src: docs}
   - {fact: "Public preview; requires CORTEX_ENABLED_CROSS_REGION = AWS_US, AWS_GLOBAL or ANY_REGION", src: release_note}
@@ -22,7 +22,7 @@ slides:
   1:  {title: "AI on every claim, every work order - at pipeline scale", note: "Headline is expansion: tasks that were too expensive or slow for LLMs"}
   2:  {title: "The manufacturing quality problem", note: "Thousands of free-text claims, NCRs, work orders/day; triage is manual, late, inconsistent"}
   3:  {title: "What is Snowflake Decision", note: "facts 1-4; SQL-native, no data movement"}
-  4:  {title: "Three ways to ask", note: "choice / score / true-false, each with probabilities; one call can ask several"}
+  4:  {title: "Three ways to ask", note: "choice / score / true-false, each with probabilities; one call can ask several. True/false returns a 0-1 probability the statement is true, not yes/no; the customer sets the threshold (demo uses 0.70)"}
   5:  {title: "How teams use it", note: "5 doc patterns -> mfg: warranty+NCR triage, supplier doc routing, dealer feedback, work-order routing, compliance review"}
   6:  {title: "Architecture", note: "Claims tables -> AI_COMPLETE(snowflake-decision) -> routing view -> queues / dashboard"}
   7:  {title: "DEMO 1 - warranty & NCR triage", note: "03_triage.sql live on 5,000 claims; 4 questions per call"}
