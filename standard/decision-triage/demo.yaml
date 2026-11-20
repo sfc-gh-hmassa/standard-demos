@@ -1,0 +1,55 @@
+# Standard demo: Snowflake Decision (AI_COMPLETE model 'snowflake-decision', public preview 2026-11-20)
+# Use case: warranty claim + nonconformance (NCR) triage at ACME Manufacturing, with confidence-based
+# routing to auto-action vs human review. Second act: maintenance work-order routing.
+# Customer versions: customers/<customer>/<date>_<topic>_decision-triage/demo.yaml, derived_from: standard/decision-triage.
+
+demo: decision-triage
+status: standard
+deck: deck/deck.yaml
+
+company:
+  name: ACME Manufacturing
+  short: ACME
+
+snowflake:
+  connection: haleyconnect_bot     # DEMO_BOT_SVC; runs setup as DEMO_ADMIN_ROLE
+  admin_role: DEMO_ADMIN_ROLE
+  role: DEMO_DECISION_MFG_ROLE     # isolated presenter role created by 01_setup.sql
+  database: ACME_DECISION_DEMO
+  schema: TRIAGE
+  warehouse: ACME_DECISION_WH
+  warehouse_size: XSMALL
+  requires:
+    CORTEX_ENABLED_CROSS_REGION: ANY_REGION   # verified on demo account 2026-11-20 (AWS_US / AWS_GLOBAL also OK)
+
+model: snowflake-decision          # NOT snowflake-decision-fast (PrPr only, retired at PuPr)
+compare_model: claude-sonnet-4-5   # general-purpose LLM for the cost/latency slide
+
+data:
+  claims: 100000          # generated; live demo triages SAMPLE rows, full run is optional pre-stage
+  live_sample: 5000
+  work_orders: 20000
+
+# Thresholds are per question type: Decision confidence differs a lot by type
+# (choice ~0.95 typical; score confidence is often < 0.3 when mass splits across adjacent levels).
+routing:
+  defect_type_min_confidence: 0.80     # choice  -> :answers:defect_type:confidence
+  severity_auto_max_spread: 1          # score   -> use :score (0..3, fractional) + top-2 probability gap
+  safety_true_threshold: 0.70          # noul    -> :answers:is_safety:noul (prob. statement is true)
+  supplier_true_threshold: 0.70        # noul    -> :answers:supplier_at_fault:noul
+
+# Planted story the eval checks (same world as standard/semantic-layer)
+hero:
+  supplier: SUP_BRIGHTLINE
+  part: HS-5150
+  lot: L-5150
+  failure_mode: hose_rupture
+  expect: >-
+    Safety-flagged hose ruptures cluster on lot L-5150; those claims route to the Safety queue and
+    a supplier-recovery queue for Brightline; low-confidence claims land in human review.
+
+talk_track_guardrails:
+  - Do not claim identical answers on re-runs (PrPr customer saw 165/200 repeat agreement). Sell confidence routing.
+  - No manufacturing preview customer exists; references are cross-industry.
+  - Public preview, no GA date; US/global cross-region only (no EU/APAC yet).
+  - Do not show AI_CLASSIFY Efficient Mode / AI_FILTER roadmap on customer slides.
