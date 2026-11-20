@@ -1,0 +1,82 @@
+# Standard deck for the semantic layer demo (ACME Manufacturing).
+# Customer decks are a COPY of this deck with every fact below recomputed from the customer's deployed demo.
+# Never copy a customer deck (e.g. CAT) as the starting point.
+
+deck:
+  id: 1uS6crH7d5sge6PQsIEh_HoqCiNlPKLK2OTtjfHwvTGE
+  url: https://docs.google.com/presentation/d/1uS6crH7d5sge6PQsIEh_HoqCiNlPKLK2OTtjfHwvTGE
+  drive_folder: Demo Dave / standard decks   # 1ou88d3j5boBDzdmTQd4gdhoede9KVXok
+  template: Snowflake (Nimbus); story arc from "Business Ontology & AI Context"
+  built_from: CAT customer deck 1MT57BOz8lWXVyvTiyIFfrueAfbEl7fZANd2LXJRjQdU, rebased on ACME 2026-11-20
+  facts_as_of: eval/SCORECARD.md run 20261119-180435
+
+# Slide order (objectIds are stable across copies). core = always shown; optional = drop if it doesn't apply;
+# appendix = after "Thank you".
+slides:
+  core:
+    - {id: g3daade7266f_2_261, title: Title}
+    - {id: cat_want, title: What you want to do is simple}
+    - {id: cat_ai, title: AI struggles with enterprise context}
+    - {id: cat_goal, title: Three problems, three capabilities}
+    - {id: g3f9a11e7372_0_3344, title: Introducing Horizon Context}
+    - {id: g3f9a11e7372_0_4992, title: Metadata connectors}
+    - {id: g3f9a11e7372_0_5899, title: Horizon Context semantic views}
+    - {id: mrk_struct, title: "Where you are: one question, three answers"}
+    - {id: mrk_o1, title: From how data is stored to what it means}
+    - {id: cat_div_ont, title: Divider - Business Ontology}
+    - {id: cat_actions, title: Business rules must be explicit}
+    - {id: mrk_o2, title: Shared business meaning across agents}
+    - {id: cat_domains, title: One ontology, four domains}
+    - {id: mrk_ont4b, title: Building an ontology, accelerated}
+    - {id: mrk_ont3b, title: Demo rules enforced beyond semantic view}
+    - {id: mrk_ont6, title: "Demo: extend the ontology live"}
+    - {id: cat_div_sense, title: Divider - Cortex Sense}
+    - {id: g3edc437882f_16_0, title: Cortex Sense leverages Horizon Context}
+    - {id: cat_livesense, title: "Testing Sense: create it and call it"}
+    - {id: mrk_demo1, title: "The demo: same agent, before and after"}
+    - {id: mrk_demo2, title: Without a test set, these look right}
+    - {id: cat_proof, title: Context drives accuracy and efficiency}
+    - {id: mrk_why, title: Why the ontology fixed it}
+    - {id: g3f1366767b1_6_2808, title: Thank you}
+  optional:
+    - {id: cat_alation, title: Connecting Alation into Horizon Context, when: customer uses Alation (or another catalog - retitle)}
+    - {id: cat_pilot, title: "Proposed pilot: 4 weeks on your data", when: there is a pilot conversation; fill account and question source}
+  appendix: [cat_appx, mrk_results, cat_senseres, mrk_agenda, h1fff4387ca4c145c_30_684, g3f9a11e7372_0_5857, mrk_ext,
+             g3f1366767b1_6_3155, cat_levels, mrk_o4, cat_multi, g3f1366767b1_6_2518, g3f1366767b1_6_2467,
+             g3f9a11e7372_0_5947, mrk_demo3, mrk_o3, mrk_o5, g3f1366767b1_6_2728]
+
+# Every customer-specific value on the deck: current ACME text, and where a customer version gets it.
+# Sources: yaml:<key> = merged demo.yaml; scorecard:<x> = eval/SCORECARD.md; truth:<qid> = question truth;
+# before:<qid> = the before agent's answer; ontology:<x> = build/ontology/ontology.yaml; sql = run on the deployed demo.
+facts:
+  company:            {acme: "ACME Manufacturing / ACME", source: "yaml:company.name, yaml:company.short", slides: [all]}
+  domain_topic:       {acme: Product Quality, source: "yaml:ontology.customer (last segment)", slides: [g3daade7266f_2_261, cat_goal, cat_domains, cat_pilot, mrk_agenda, cat_levels, mrk_o4]}
+  root_domain:        {acme: ACME Core, source: yaml:ontology.root, slides: [cat_domains, cat_levels]}
+  agents:             {acme: "QA_AGENT_AFTER, QA_AGENT_SENSE", source: "yaml:agents.after, yaml:agents.sense", slides: [mrk_o2, cat_livesense, cat_senseres]}
+  sense_context:      {acme: ACME_PRODUCT_QUALITY, source: yaml:sense.context, slides: [mrk_demo1, cat_levels]}
+  docs_stage:         {acme: "@ACME_MFG_DEMO.DOCS.ONTOLOGY_SRC", source: "yaml:snowflake.database + .DOCS.ONTOLOGY_SRC", slides: [mrk_ont4b, mrk_ont6]}
+  hero_question:      {acme: "How many discharge hose rupture failures has the C-700 had?", source: "yaml:hero.model + failure_modes[hero.fm].name", slides: [mrk_struct]}
+  warranty_view_count: {acme: "368", source: "before agent / WARRANTY_SV failure_count for hero model+fm (truth:26 prompt)", slides: [mrk_struct]}
+  telematics_view_count: {acme: "719", source: "before:1 (TELEMATICS_SV fault-day sum)", slides: [mrk_struct, mrk_ont3b, mrk_demo2, mrk_why]}
+  true_failure_count: {acme: "252", source: truth:1, slides: [mrk_struct, mrk_ont3b, mrk_demo2, mrk_why]}
+  hose_cost_before:   {acme: "$37.9M", source: "before:2", slides: [mrk_o1, mrk_ont3b, mrk_demo2, mrk_why]}
+  hose_cost_truth:    {acme: "$12.7M", source: truth:2, slides: [mrk_o1, mrk_ont3b, mrk_demo2, mrk_why]}
+  identity_before_truth: {acme: "PRV customers 1,022 → 879", source: "before:4 → truth:4", slides: [mrk_ont3b]}
+  safety_first:       {acme: "pressure relief + e-stop", source: "failure_modes where safety: true", slides: [mrk_ont3b]}
+  top3_before:        {acme: Bearings first, source: "before:6 (first item)", slides: [mrk_why]}
+  cpi_issue:          {acme: P-300 harness chafe, source: "yaml:cpi.model + failure_modes[cpi.fm].name", slides: [mrk_why]}
+  worst_lot:          {acme: "L-5150 (155.0 per 1K, 2.2x part average, 0 rejects at inspection)", source: "truth:21; sql: V_SUPPLIER_LOT_QUALITY field_failure_rate_per_1k vs part average", slides: [mrk_ont3b, mrk_demo2, mrk_why]}
+  lots_tied_by_ppm:   {acme: "14 lots", source: "before:21", slides: [mrk_demo2, mrk_why]}
+  supplier_recovery:  {acme: "$5.10M", source: truth:22, slides: [mrk_why]}
+  ontology_counts:    {acme: "49 nodes · 76 edges · 75 links; domains 12 / 8 / 19 + 10", source: "ontology: terms/relationships/links per domain", slides: [cat_domains, mrk_ont4b, mrk_ont6, mrk_demo1, mrk_o3]}
+  live_addendum:      {acme: "Field Campaign · Campaign Coverage · Campaign Exposure, 49 → 52", source: "docs/field_campaign_addendum.md bold terms; N → N+3", slides: [mrk_ont6]}
+  question_counts:    {acme: "26 questions: 15 rule + 11 control", source: build/eval/questions.yaml, slides: [cat_goal, mrk_demo1, mrk_demo2, cat_proof, mrk_results, cat_senseres, mrk_demo3]}
+  accuracy:           {acme: "before 13% · after 97% · sense 93% (rule questions, 2 runs)", source: scorecard, slides: [cat_proof]}
+  tool_calls:         {acme: "before 2.5 · after 2.8 · sense 2.8", source: scorecard, slides: [cat_proof, mrk_results, cat_senseres]}
+  results_cards:      {acme: "before 2/15 + 10/11; after 14–15/15 + 10/11; sense 13–15/15 + 10–11/11", source: scorecard, slides: [mrk_results, cat_senseres]}
+
+# Bars on cat_proof are drawn shapes: width = value / max * full width. Full width (scaleX) is 1.016 for the
+# accuracy bars (100%) and 0.4742 for 2.8 tool calls (0.1694 per call). Recompute and move the value labels.
+proof_bars:
+  accuracy: {before: bar_0043, after: bar_0055, sense: bar_0061, labels: [lb_0044, lb_0056, lb_0062]}
+  tool_calls: {before: bar_0046, after: bar_0058, sense: bar_0064, labels: [lb_0047, lb_0059, lb_0065]}

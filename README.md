@@ -26,7 +26,7 @@ standard-demos/
 
 | Demo | Standard | Customer versions |
 |---|---|---|
-| Semantic layer → Business Ontology → Cortex Sense | `standard/semantic-layer` (ACME, deployed) | in `customer-demos`: `customers/caterpillar/2026-11-20_customer-quality_semantic-layer` (built before the standard) |
+| Semantic layer → Business Ontology → Cortex Sense | `standard/semantic-layer` (ACME, deployed; [standard deck](https://docs.google.com/presentation/d/1uS6crH7d5sge6PQsIEh_HoqCiNlPKLK2OTtjfHwvTGE), `deck/deck.yaml`) | in `customer-demos`: `customers/caterpillar/2026-11-20_customer-quality_semantic-layer` (built before the standard) |
 
 ## Tools (python3 + the `snow` CLI; uses a named snow connection, never credentials)
 
@@ -53,3 +53,5 @@ Install for Cortex Code by copying or linking a skill folder into `~/.snowflake/
 - No credentials in the repo. Connections are referenced by name (`snow sql -c <connection>`).
 - No raw agent-run outputs (`eval/runs/` and `build/` are gitignored); keep the scorecard.
 - Synthetic data only. Large binaries (pptx/pdf) stay in Drive; link them from the demo's README.
+- Every standard demo ships its deck: a standard (ACME) Google Slides deck in Drive plus `standard/<demo>/deck/deck.yaml`
+  (slide flow and the source of every customer-specific fact). Customer decks are copied from the standard deck, never from another customer's.
