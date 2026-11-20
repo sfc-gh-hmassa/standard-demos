@@ -23,5 +23,12 @@ Act 2 routes maintenance work orders to crews.
 - Score `criteria` is an **array**, lowest to highest -> `:score` is fractional 0..n-1. Score confidence is often low (~0.2-0.3); route severity on the score, not its confidence.
 - Choice -> `:choice` and `:confidence` (route on `confidence`, not the top probability).
 - Account needs `CORTEX_ENABLED_CROSS_REGION` in AWS_US / AWS_GLOBAL / ANY_REGION (demo account: ANY_REGION).
+- **Never put `SAMPLE`/`TABLESAMPLE` in the same query as a `snowflake-decision` call**: it fails with
+  `SQL execution internal error ... 300010:558931247` even for 1 row. Materialize the sample first (`CLAIMS_SAMPLE`,
+  `WORK_ORDERS_SAMPLE`, `COMPARE_SET`, deterministic `ORDER BY HASH(id, n) LIMIT n`). Fixed-size `SAMPLE` also rejects `SEED`.
+- AI functions need `USE AI FUNCTIONS` **and** `CORTEX_USER`. This account revoked `USE AI FUNCTIONS` from PUBLIC and
+  only ACCOUNTADMIN can grant it, so it sits on `DEMO_AI_FUNCTIONS_ROLE` (one-time ACCOUNTADMIN setup, granted to
+  DEMO_ADMIN_ROLE); `01_setup.sql` grants that role to the demo role. Missing it: `Unknown function AI_COMPLETE`.
+- Credits per query: `SNOWFLAKE.ACCOUNT_USAGE.CORTEX_AI_FUNCTIONS_USAGE_HISTORY` by `query_id` (metrics = input/output tokens).
 
-Status: SQL written and compile-checked for the AI_COMPLETE expressions; **not yet deployed / run end-to-end**. Eval scorecard and Google Slides deck to follow.
+Status: **deployed and run end to end 2026-11-20** on haleyconnect_bot (01-06). Results: `eval/SCORECARD.md`. Deck: `deck/deck.yaml`.
