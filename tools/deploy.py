@@ -5,6 +5,8 @@ Usage:
   python3 tools/deploy.py <demo-dir> [--steps setup,data,...] [--connection <conn>]
 
 Steps, in order (default: all):
+  role       if snowflake.role is not ACCOUNTADMIN: create the isolated demo role (as admin_role, tools/demo_role.py).
+             Every later step then runs as the demo role, so it owns everything the demo creates.
   render     render templates with demo.yaml into <demo-dir>/build/
   sql        run build/sql/*.sql in name order (setup, data, governed views, semantic views, agents, eval table)
   docs       upload build/docs/*.md to @<DB>.DOCS.ONTOLOGY_SRC
@@ -22,15 +24,16 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import demo_role  # noqa: E402
 from render import render  # noqa: E402
-from sf import dollar, run_sql, system_json  # noqa: E402
+from sf import conn_args, dollar, run_sql, system_json, use_demo_role  # noqa: E402
 
-ALL = ["render", "sql", "docs", "ontology", "sense", "agents"]
+ALL = ["role", "render", "sql", "docs", "ontology", "sense", "agents"]
 
 
 def run_file(path, conn):
     print(f"  {os.path.basename(path)} ...", flush=True)
-    p = subprocess.run(["snow", "sql", "-c", conn, "-f", path], capture_output=True, text=True)
+    p = subprocess.run(["snow", "sql", *conn_args(conn), "-f", path], capture_output=True, text=True)
     if p.returncode != 0:
         print((p.stdout + p.stderr)[-2500:])
         sys.exit(f"failed: {path}")
@@ -51,7 +54,10 @@ def main():
     cfg, build, _ = render(a.demo_dir)
     conn = a.connection or cfg["snowflake"]["connection"]
     db = cfg["snowflake"]["database"]
-    print(f"demo={a.demo_dir} db={db} connection={conn}")
+    if "role" in steps:
+        demo_role.bootstrap(cfg, conn)
+    role = use_demo_role(cfg)
+    print(f"demo={a.demo_dir} db={db} connection={conn} role={role or 'connection default'}")
 
     if "sql" in steps:
         print("sql:")
@@ -61,7 +67,7 @@ def main():
     if "docs" in steps:
         print("docs:")
         for f in sorted(glob.glob(os.path.join(build, "docs", "*.md"))):
-            p = subprocess.run(["snow", "stage", "copy", f, f"@{db}.DOCS.ONTOLOGY_SRC", "--overwrite", "-c", conn],
+            p = subprocess.run(["snow", "stage", "copy", f, f"@{db}.DOCS.ONTOLOGY_SRC", "--overwrite", *conn_args(conn)],
                                capture_output=True, text=True)
             print(f"  {os.path.basename(f)}: {'ok' if p.returncode == 0 else p.stderr[-500:]}")
         run_sql(f"ALTER STAGE {db}.DOCS.ONTOLOGY_SRC REFRESH", conn)
