@@ -1,7 +1,11 @@
 # Deck facts + slide flow for the Snowflake Decision standard demo.
 # Google Slides deck is copied from the ACME standard deck; every number on a slide must trace to a source here.
 deck: Snowflake Decision for Manufacturing - Warranty & Quality Triage (ACME standard)
-google_slides_id: TBD   # created from the ACME standard deck; mirrored to Drive standard-demos/decision-triage/
+google_slides_id: 1p2hgZVAZBav2HhV8kqyypFPdwceFGxfGYN8REdTLS_U
+url: https://docs.google.com/presentation/d/1p2hgZVAZBav2HhV8kqyypFPdwceFGxfGYN8REdTLS_U
+drive_folder: Demo Dave/standard-demos/decision-triage   # 1za60fDGAi59j2kDTUm8YCjpU4y0H_mIF
+built_from: semantic-layer ACME standard deck 1uS6crH7d5sge6PQsIEh_HoqCiNlPKLK2OTtjfHwvTGE (layouts reused, every text replaced), 2026-11-20
+facts_as_of: eval/SCORECARD.md (run 2026-11-20)
 
 sources:
   launch_post: Slack #C081R8ULD54 p1795162634396889 (Jessie Felix, 2026-11-20)
@@ -17,6 +21,19 @@ facts:
   - {fact: "Returns probabilities + confidence for automated routing and human review", src: docs}
   - {fact: "Question types: choice, score (ordered rubric), true/false (noul)", src: docs}
   - {fact: "Public preview; requires CORTEX_ENABLED_CROSS_REGION = AWS_US, AWS_GLOBAL or ANY_REGION", src: release_note}
+
+# Measured on the 2026-11-20 run (eval/SCORECARD.md). Customer versions recompute every one of these.
+measured:
+  triage: {claims: 5000, failed_calls: 0, secs: 170, credits: 0.0672, auto_routed: "4,895 (97.9%)", auto_correct: "100%", human_review: "105 (2.1%): 100 install_error + 5 cosmetic", src: "04 ACCURACY / CLAIMS_DECIDED"}
+  queues: {QUALITY_ENGINEERING: 1555, SUPPLIER_RECOVERY: 1431, SAFETY_QUEUE: 1226, AUTO_APPROVE_GOODWILL: 499, DEALER_CHARGEBACK: 184, HUMAN_REVIEW: 105, src: "04 ROUTE_SUMMARY"}
+  watchlist: {lot: L-5150, hose_claims_in_sample: 722, on_lot: 509, in_safety_queue: 509, avg_p_supplier_fault: 0.78, src: "04 LOT_WATCHLIST"}
+  compare: {rows: 500, decision: {accuracy: 1.0, secs: 31.0, credits: 0.00204, tokens: 97505}, sonnet: {accuracy: 1.0, secs: 29.7, credits: 0.825, tokens: 387511}, ratio: "~405x", src: "05 + ACCOUNT_USAGE.CORTEX_AI_FUNCTIONS_USAGE_HISTORY by query_id"}
+  work_orders: {rows: 1000, failed_calls: 0, PAGE_ON_CALL: 186, CREW_BACKLOG: 321, PLANNER_REVIEW: 493, safety_to_backlog: 0, light_curtain: "53 paged / 79 planner, P 0.50-0.84", src: "06 WORK_ORDER_QUEUE"}
+  caveat: "Only 90 distinct claim texts: 100% shows the pipeline works, not real-world accuracy. Slides say so."
+
+# Slide -> objectId in the Google Slides deck (layout it was built from in brackets)
+slide_ids: {1: g3daade7266f_2_261, 2: dec_problem, 3: cat_goal, 4: mrk_o4, 5: mrk_why, 6: cat_livesense, 7: mrk_ont6, 8: mrk_results, 9: mrk_struct, 10: cat_senseres, 11: cat_proof, 12: cat_pilot, 13: g3f1366767b1_6_2808}
+cost_bars: {accuracy: [bar_0043, bar_0055], credits_per_1k: [bar_0046, bar_0058], full_width_scaleX: {accuracy: 1.016, credits: 0.9483}}
 
 slides:
   1:  {title: "AI on every claim, every work order - at pipeline scale", note: "Headline is expansion: tasks that were too expensive or slow for LLMs"}

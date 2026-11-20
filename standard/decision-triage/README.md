@@ -1,5 +1,8 @@
 # Standard demo: Snowflake Decision - warranty & NCR triage (ACME Manufacturing)
 
+**Deck:** in progress (Demo Dave). Add the Google Slides and Drive folder links here when `google_slides_id` is set in
+`deck/deck.yaml`.
+
 Snowflake Decision (`AI_COMPLETE(model => 'snowflake-decision', ...)`, public preview 2026-11-20) asks
 choice, score and true/false questions of every row in a table and returns probabilities plus confidence.
 This demo triages ACME warranty claims and nonconformance reports, routes each claim by confidence
