@@ -9,13 +9,13 @@ Act 2 routes maintenance work orders to crews.
 ## Run order (connection `haleyconnect_bot`)
 | Step | File | Role | What it shows |
 |---|---|---|---|
-| 1 | `build/sql/01_setup.sql` | DEMO_ADMIN_ROLE | isolated role, WH, DB, CORTEX_USER grant |
-| 2 | `build/sql/02_data.sql` | DEMO_DECISION_MFG_ROLE | 100k synthetic claims, hidden true label |
-| 3 | `build/sql/03_triage.sql` | presenter | **live**: 4 questions per claim, 5k rows |
-| 4 | `build/sql/04_routing.sql` | presenter | queues, accuracy, lot watchlist |
-| 5 | `build/sql/05_compare.sql` | presenter | Decision vs general LLM, 500 rows |
-| 6 | `build/sql/06_work_orders.sql` | presenter | Act 2: crew routing + page-now |
-| - | `build/sql/99_teardown.sql` | DEMO_ADMIN_ROLE | drop everything |
+| 1 | `sql/01_setup.sql` | DEMO_ADMIN_ROLE | isolated role, WH, DB, CORTEX_USER grant |
+| 2 | `sql/02_data.sql` | DEMO_DECISION_MFG_ROLE | 100k synthetic claims, hidden true label |
+| 3 | `sql/03_triage.sql` | presenter | **live**: 4 questions per claim, 5k rows |
+| 4 | `sql/04_routing.sql` | presenter | queues, accuracy, lot watchlist |
+| 5 | `sql/05_compare.sql` | presenter | Decision vs general LLM, 500 rows |
+| 6 | `sql/06_work_orders.sql` | presenter | Act 2: crew routing + page-now |
+| - | `sql/99_teardown.sql` | DEMO_ADMIN_ROLE | drop everything |
 
 ## Gotchas (verified 2026-11-20)
 - Output is a JSON string: wrap in `PARSE_JSON`. A malformed prompt returns **NULL, not an error**; `CLAIMS_DECIDED.call_failed` catches it and routing sends those to human review.
