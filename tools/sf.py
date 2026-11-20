@@ -13,13 +13,33 @@ class SnowError(RuntimeError):
     pass
 
 
-def run_sql(sql, connection, timeout=900):
+def demo_role(cfg):
+    """The demo's isolated role, or None when the demo runs as the connection's own role (ACCOUNTADMIN)."""
+    r = (cfg.get("snowflake", {}).get("role") or "").upper()
+    return None if r in ("", "ACCOUNTADMIN") else r
+
+
+def use_demo_role(cfg):
+    """Make every later snow call in this process (and child tools) run as the demo role."""
+    r = demo_role(cfg)
+    if r:
+        os.environ["DEMO_ROLE"] = r
+    return r
+
+
+def conn_args(connection, role=None):
+    """snow CLI connection flags; role defaults to $DEMO_ROLE, so tools run as the demo role once it's set."""
+    role = role or os.environ.get("DEMO_ROLE")
+    return ["-c", connection] + (["--role", role] if role else [])
+
+
+def run_sql(sql, connection, timeout=900, role=None):
     """Run one or more statements; return a list of result sets (one list of row dicts per statement)."""
     with tempfile.NamedTemporaryFile("w", suffix=".sql", delete=False) as f:
         f.write(sql)
         path = f.name
     try:
-        p = subprocess.run(["snow", "sql", "-c", connection, "--format", "json", "-f", path],
+        p = subprocess.run(["snow", "sql", *conn_args(connection, role), "--format", "json", "-f", path],
                            capture_output=True, text=True, timeout=timeout)
     finally:
         os.unlink(path)
@@ -32,9 +52,9 @@ def run_sql(sql, connection, timeout=900):
     return out
 
 
-def scalar(sql, connection):
+def scalar(sql, connection, role=None):
     """Run a single statement and return the first column of the first row."""
-    rows = run_sql(sql, connection)[-1]
+    rows = run_sql(sql, connection, role=role)[-1]
     return next(iter(rows[0].values())) if rows else None
 
 

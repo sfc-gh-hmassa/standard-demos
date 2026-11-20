@@ -16,18 +16,26 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from render import load_config  # noqa: E402
-from sf import dollar, q, run_sql, system_json  # noqa: E402
+from sf import dollar, q, run_sql, system_json, use_demo_role  # noqa: E402
+import demo_role as role_tool  # noqa: E402
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("demo_dir")
-    ap.add_argument("--keep-db", action="store_true", help="keep database and warehouse")
+    ap.add_argument("--keep-db", action="store_true", help="keep database and warehouse (and the demo role)")
+    ap.add_argument("--keep-role", action="store_true", help="keep the isolated demo role and demo user")
     ap.add_argument("--yes", action="store_true")
     ap.add_argument("--connection")
     a = ap.parse_args()
     cfg, _ = load_config(a.demo_dir)
     conn = a.connection or cfg["snowflake"]["connection"]
+    role = use_demo_role(cfg)   # drop as the demo role: it owns everything the demo created
+    if role and not role_tool.exists(cfg, conn):   # re-run after the role was already dropped
+        os.environ.pop("DEMO_ROLE", None)
+        print(f"role {role} no longer exists; running as the connection's role")
+        role = None
+    drop_role = bool(role) and not (a.keep_db or a.keep_role)
     db, wh = cfg["snowflake"]["database"], cfg["snowflake"]["warehouse"]
     o = cfg["ontology"]
     domains = [o["supplier"], o["customer"], o["global"], o["root"]]   # children first
@@ -35,7 +43,10 @@ def main():
             "ontology domains: " + ", ".join(domains)]
     if not a.keep_db:
         plan += [f"database {db}", f"warehouse {wh}"]
-    print("Will drop:\n  - " + "\n  - ".join(plan) + f"\nconnection: {conn}")
+    if drop_role:
+        plan += [f"role {role}" + (f" and user {cfg['snowflake']['demo_user']}" if cfg["snowflake"].get("demo_user") else "")
+                 + " (only if it owns nothing else)"]
+    print("Will drop:\n  - " + "\n  - ".join(plan) + f"\nconnection: {conn}  role: {role or 'connection default'}")
     if not a.yes and input("Type the database name to confirm: ").strip() != db:
         sys.exit("aborted")
 
@@ -64,6 +75,8 @@ def main():
     if not a.keep_db:
         run_sql(f"DROP DATABASE IF EXISTS {db}; DROP WAREHOUSE IF EXISTS {wh};", conn)
         print("dropped", db, wh)
+    if drop_role:
+        role_tool.drop(cfg, conn)   # refuses (and lists them) if the role still owns anything
 
 
 if __name__ == "__main__":

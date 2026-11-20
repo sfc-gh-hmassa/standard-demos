@@ -21,7 +21,7 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from render import render  # noqa: E402
-from sf import dollar, run_sql, scalar  # noqa: E402
+from sf import dollar, run_sql, scalar, use_demo_role  # noqa: E402
 
 DASHES = {"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-"}
 
@@ -101,6 +101,7 @@ def main():
     a = ap.parse_args()
     cfg, build, _ = render(a.demo_dir)
     conn = a.connection or cfg["snowflake"]["connection"]
+    use_demo_role(cfg)   # evaluate as the presenter would: the isolated demo role
     db = cfg["snowflake"]["database"]
     qs = yaml.safe_load(open(os.path.join(build, "eval", "questions.yaml")))["questions"]
     if a.ids:

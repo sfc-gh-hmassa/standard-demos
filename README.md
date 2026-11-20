@@ -37,7 +37,8 @@ standard-demos/
 | `tools/ontology_build.py` | Build or top up an ontology from a declarative yaml (idempotent) |
 | `tools/ontology_export.py` | Export a live ontology to that yaml |
 | `tools/run_eval.py <demo>` | Ground truth from SQL, run the agents, grade, write `eval/SCORECARD.md` |
-| `tools/teardown.py <demo>` | Drop agents, Sense context, ontology domains, database, warehouse (confirms first) |
+| `tools/teardown.py <demo>` | Drop agents, Sense context, ontology domains, database, warehouse, then the demo role and user (confirms first) |
+| `tools/demo_role.py <demo> bootstrap\|check\|drop` | Isolated demo role: create it, list what it still owns, drop it (run by deploy/teardown) |
 
 ## Skills
 
@@ -47,6 +48,17 @@ standard-demos/
 | `skills/demo-customizer` | Turn a standard demo into a customer version in `customer-demos` (the snowbot's entry point) |
 
 Install for Cortex Code by copying or linking a skill folder into `~/.snowflake/cortex/skills/`.
+
+## Isolated demo roles
+
+Set `snowflake.role` in a demo's `demo.yaml` to anything but ACCOUNTADMIN, e.g. `<PREFIX>_DEMO_ROLE`, and
+`deploy.py` creates that role first (step `role`), then runs every step as it, so the role owns everything the
+demo creates. `teardown.py` drops it all as the role, then drops the role and the demo user, and refuses if the
+role still owns anything. Customer versions should always use one. Keys: see `tools/demo_role.py`.
+
+The Demo Dave bot uses connection `haleyconnect_bot`: service user `DEMO_BOT_SVC` (key pair), role
+`DEMO_ADMIN_ROLE`, which has CREATE ROLE/USER and MANAGE GRANTS, plus CREATE DATABASE/WAREHOUSE with grant option,
+and not ACCOUNTADMIN. Set `admin_role: DEMO_ADMIN_ROLE` and `grant_to_users: [HMASSA]` in those demos.
 
 ## Conventions
 
