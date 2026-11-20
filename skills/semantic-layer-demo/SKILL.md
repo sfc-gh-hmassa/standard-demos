@@ -43,8 +43,10 @@ Never put credentials in files; if a connection is missing, ask the user to run 
    Pass bar: before fails most rule questions and passes controls; after and Sense agents ≥ 13/15 rule, all controls.
    If an after-agent question fails, read the trace (`eval/runs/*.json`, tool_use / tool_result) to see which
    node or rule it did not retrieve, fix the ontology text or agent instructions, re-run that question.
-8. **Deck**: copy the reference deck, change the text with Slides `replaceAllText` scoped by page, and check every
-   claim (counts, agent names, links) against what step 4-7 produced. See `references/deck.md`.
+8. **Deck** (every demo has one): copy the ACME standard deck (`standard/semantic-layer/deck/deck.yaml`) into the
+   customer's Drive folder `Demo Dave/customer-demos/<customer>/<folder>/`, recompute every `facts` entry from steps 4-7,
+   replace text with Slides `replaceAllText` scoped by page, and check every claim (counts, agent names, links). See
+   `references/deck.md`.
 9. **Presenter setup**: `references/presenting.md` (role isolation, secondary roles, default warehouse, preview questions).
 10. **Teardown** (only when the user asks): `python3 tools/teardown.py <demo>` (confirms first).
 

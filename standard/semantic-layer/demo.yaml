@@ -5,6 +5,7 @@
 
 demo: semantic-layer
 status: standard
+deck: deck/deck.yaml          # ACME standard deck (Google Slides) + slide flow + every fact's source
 
 company:
   name: ACME Manufacturing
