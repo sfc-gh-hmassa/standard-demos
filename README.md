@@ -53,5 +53,8 @@ Install for Cortex Code by copying or linking a skill folder into `~/.snowflake/
 - No credentials in the repo. Connections are referenced by name (`snow sql -c <connection>`).
 - No raw agent-run outputs (`eval/runs/` and `build/` are gitignored); keep the scorecard.
 - Synthetic data only. Large binaries (pptx/pdf) stay in Drive; link them from the demo's README.
-- Every standard demo ships its deck: a standard (ACME) Google Slides deck in Drive plus `standard/<demo>/deck/deck.yaml`
-  (slide flow and the source of every customer-specific fact). Customer decks are copied from the standard deck, never from another customer's.
+- **Every demo has a deck.** A standard demo ships a standard (ACME) Google Slides deck plus `standard/<demo>/deck/deck.yaml`
+  (deck ID, Drive folder, slide flow and the source of every customer-specific fact). Customer decks are copied from the
+  standard deck, never from another customer's.
+- Drive mirrors the repos, under `Demo Dave/`: `standard-demos/<demo>/` holds the standard deck and other Drive assets;
+  `customer-demos/<customer>/<YYYY-MM-DD>_<topic>_<demo>/` holds that customer version's deck. Record IDs, never search by name.

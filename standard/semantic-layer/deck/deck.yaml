@@ -5,7 +5,7 @@
 deck:
   id: 1uS6crH7d5sge6PQsIEh_HoqCiNlPKLK2OTtjfHwvTGE
   url: https://docs.google.com/presentation/d/1uS6crH7d5sge6PQsIEh_HoqCiNlPKLK2OTtjfHwvTGE
-  drive_folder: Demo Dave / standard decks   # 1ou88d3j5boBDzdmTQd4gdhoede9KVXok
+  drive_folder: Demo Dave/standard-demos/semantic-layer   # 1QMwvp4YHAU_XiPp_nxLdv1qI9edkfekx (mirrors this repo path)
   template: Snowflake (Nimbus); story arc from "Business Ontology & AI Context"
   built_from: CAT customer deck 1MT57BOz8lWXVyvTiyIFfrueAfbEl7fZANd2LXJRjQdU, rebased on ACME 2026-11-20
   facts_as_of: eval/SCORECARD.md run 20261119-180435
